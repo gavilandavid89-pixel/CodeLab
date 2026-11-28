@@ -1,63 +1,90 @@
-# PixelForge — El ser devora la galaxia (revisión cósmica, 28-11-2026)
+# PixelForge — El ser devora la galaxia (revisión v20, 28-11-2026)
 
-## Resultado
+## Estado
 
-Se rehízo la secuencia a partir del frame 0 real del proyecto PixelForge. El movimiento está planteado como un avance rígido y lento del ser, sin deformaciones ondulantes, rebotes, rotación ni masticación. El brillo galáctico original no se duplica ni se reduce de tamaño: queda progresivamente oculto por una sombra orgánica del interior de la boca. La animación termina cuando el brillo ya está completamente cubierto.
+**v20 reemplaza las pruebas v14–v19.** La revisión v14 fue rechazada porque el ser apenas se movía y el oscurecimiento se había confundido con movimiento. Esta revisión parte del frame 0 original, mueve al ser y a la galaxia como elementos independientes y termina cuando la galaxia queda oculta dentro de la boca.
+
+No se integró ni se modificó el Video Composer; el usuario pidió continuar la animación y posponer el trabajo del Composer.
 
 ## Especificaciones
 
 | Propiedad | Valor |
 |---|---:|
 | Resolución | 360 × 360 px |
-| Fotogramas | 96 |
+| Fotogramas | 88 |
 | FPS | 8 |
-| Duración | 12 s |
+| Duración | 11 s |
 | Duración por fotograma | 125 ms |
 | Capas raster | 1 |
-| Memoria de timeline | 49.766.400 bytes |
+| Memoria de timeline | 45.619.200 bytes |
 | Loop | Desactivado |
 | Formato editable | CodeLab / PixelForge v2 |
-| Códec de vista previa | H.264 |
+| Vista previa | H.264 |
+
+Se usa un único cel raster por fotograma para permanecer dentro del límite de 64 MiB del Headless. La composición de fondo, criatura, cavidad y galaxia se resuelve antes de escribir cada cel; el paquete conserva los 88 fotogramas editables.
 
 ## Dirección del movimiento
 
-- El frame 0 conserva la composición original.
-- El ser avanza como una sola masa rígida mediante una traslación horizontal pequeña y un aumento de escala muy sutil alrededor de la boca.
-- No hay deformación del cuerpo ni movimiento tipo gusano.
-- La boca permanece abierta; no se anima un ciclo de mandíbula ni masticación.
-- La galaxia original permanece reconocible y con tamaño constante; una sombra de garganta conectada al interior de la boca avanza sobre ella hasta ocultarla por completo.
-- El vídeo termina inmediatamente después de que desaparece el último brillo visible.
+- El fotograma 1 conserva la composición del frame 0 original. No se añade una segunda galaxia.
+- Se separa la silueta del ser del fondo y del brillo galáctico original de la boca.
+- El ser avanza como una sola masa rígida: traslación horizontal de 20 px y aumento uniforme de escala del 8 % a lo largo de la secuencia. No hay deformación ondulante, movimiento tipo gusano ni ciclos de masticación.
+- La galaxia original mantiene escala 1:1 y se desplaza progresivamente hacia el interior de la boca. No se encoge ni se convierte en un agujero negro.
+- La oclusión sucede detrás de la abertura y el interior de la boca; el último fotograma ya no muestra el brillo galáctico. La mandíbula permanece abierta.
+- El movimiento utiliza una curva suave de aceleración/desaceleración, sin rebotes ni oscilación.
 
-## Validación con Headless
+## Headless y paquete editable
 
-Se cargó el proyecto en `HeadlessEditorRuntime`, se revisó y aceptó la propuesta de timeline y se consultó `animation.get_summary`.
+Se utilizó el artefacto distribuido `agent-headless-latest` y el módulo canónico `HeadlessEditorRuntime`. Se creó el timeline de 88 fotogramas, se revisó y aceptó la propuesta y se validó con `animation.get_summary`.
 
-Resultado de Headless:
-- `frameCount: 96`
+Resultado:
+- `frameCount: 88`
 - `fps: 8`
-- `totalDurationMs: 12000`
+- `totalDurationMs: 11000`
 - `layerCount: 1`
-- `memoryBytes: 49766400`
+- `memoryBytes: 45619200`
 - `loop: false`
 
-El paquete final se volvió a generar con el exportador canónico `createPixelForgeCodeLabPackageZip()` del artefacto distribuido `agent-headless-latest`. No se modificó ni integró el Video Composer; su integración queda expresamente fuera de esta tarea.
+El paquete fue construido con `createPixelForgeCodeLabPackageZip()`.
 
-## Revisión del vídeo
+- Archivo: `el-ser-devora-la-galaxia-v20.codelab`
+- Tamaño: 46.469.109 bytes
+- SHA-256: `acb07709fdaa9a00e293b9d244476d78dbac29ad761e23859f5da39c1297ca67`
+- Project ID: `62f449f0-6615-401d-84cd-6df058a4e7af`
+- Entradas ZIP: 187
+- Frames: 88
+- Integridad: 183 entradas verificadas contra SHA-256 y tamaño; cero errores.
+- `unzip -t`: sin errores.
 
-Archivo de vista previa: `el-ser-devora-la-galaxia-cosmic-v14.mp4`
+El paquete contiene `Frames/frames.tscn` y 88 pares de metadatos/cels RGBA. El manifiesto declara 8 FPS, 125 ms por fotograma y loop desactivado.
 
-- H.264, 360 × 360 px, 8 FPS, 96 fotogramas y 12 segundos.
-- Se reprodujo con FFplay bajo Xvfb; salida de proceso 0.
-- Se decodificó el archivo completo con FFmpeg; salida 0.
-- Se extrajeron muestras de inicio, 3 s, 6 s, 9 s y final para inspección visual.
-- Se revisó una hoja de contacto de los 96 fotogramas para comprobar continuidad y final de la absorción.
+## Vídeo e inspección visual real
 
-La reproducción bajo Xvfb y la inspección de fotogramas se completaron correctamente. Esta es una vista previa local H.264; no es una exportación del Video Composer.
+Vista previa local: `el-ser-devora-la-galaxia-v20.mp4`
 
-## Artefactos locales
+- Códec H.264, 360 × 360 px.
+- 8 FPS, 88 fotogramas, 11 segundos.
+- Tamaño: 184.916 bytes.
+- SHA-256: `00e98c67613188b0e1a05f1c6de4344f2d38b6903a91e5a7a9d7cd0085aa6b3b`.
 
-- Vídeo: `el-ser-devora-la-galaxia-cosmic-v14.mp4`
-- Proyecto editable exportado por Headless: `el-ser-devora-la-galaxia-cosmic-v14-headless.codelab`
-- Hoja de inspección: `el-ser-devora-la-galaxia-v14-contact.jpg`
+Validación:
+- FFmpeg decodificó el vídeo completo sin errores.
+- FFprobe confirmó 88 fotogramas y 11 segundos.
+- FFplay reprodujo el vídeo completo bajo Xvfb y terminó con código 0.
+- Se extrajeron los 88 fotogramas del MP4 ya codificado.
+- Se inspeccionó una hoja de contacto con 32 muestras distribuidas por toda la duración y se examinaron por separado el inicio, el tramo medio y el final.
+- El análisis de la secuencia confirma el desplazamiento rígido del ser y el recorrido de la misma galaxia hasta quedar ocluida en la boca. No hay un segundo objeto galáctico ni un ciclo de mandíbula.
 
-El proyecto aún no se ha importado al workspace ADMIN. No se ha ejecutado A/B ni se afirma que el Composer haya producido este vídeo.
+La hoja de inspección corresponde al MP4 decodificado, no solo a los PNG previos al encode:
+
+- Archivo: `el-ser-devora-la-galaxia-v20-inspeccion-video.jpg`
+- SHA-256: `8fc4da45af06942460a041100d6aaf185046d8d369879eb773d479677f57142f`
+
+Esta es una vista previa H.264 creada localmente para inspección. **No es una exportación del Video Composer ni un resultado A/B.**
+
+## Artefactos
+
+- Proyecto editable: `el-ser-devora-la-galaxia-v20.codelab`
+- Vídeo de vista previa: `el-ser-devora-la-galaxia-v20.mp4`
+- Hoja de inspección del vídeo decodificado: `el-ser-devora-la-galaxia-v20-inspeccion-video.jpg`
+
+El proyecto todavía no se ha importado al workspace ADMIN. No se ha ejecutado A/B y no se afirma que el Composer haya producido este vídeo.
