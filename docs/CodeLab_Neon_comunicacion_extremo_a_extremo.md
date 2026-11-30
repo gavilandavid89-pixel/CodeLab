@@ -2,7 +2,7 @@
 
 > **Documento de referencia del comportamiento implementado.** Se mantiene sincronizado con `server.js`, `agent-bridge-worker.mjs`, los módulos de persistencia/evidencia y las pruebas. Describe el código de esta rama; no implica que la rama esté desplegada en producción.
 >
-> Última revisión: 2026-11-23. Rama de trabajo: `fix/pixelforge-integrity-wave-1`.
+> Última revisión: 2026-11-30. Rama documentada: `main`.
 
 ## 1. Resumen ejecutivo
 
