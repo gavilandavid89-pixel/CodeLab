@@ -108,6 +108,16 @@ El proyecto editable y su revisión son la fuente de verdad. PNG, capturas y ví
 - El cliente no puede decidir por sí solo qué workspace está autorizado.
 - No pedir ni imprimir secretos; no copiar credenciales internas al Headless del agente.
 
+### PixelForge chunk upload authentication
+
+The large-document upload routes (`/api/pixelforge/projects/uploads`) use a shared server-side identity resolver in `pixelforge-upload-auth.js`:
+- Browser session → `userWorkspaceId(user)`.
+- Trusted agent without a browser cookie → validate `x-codelab-agent-bridge-token` against `AGENT_BRIDGE_CONTROL_SECRET`, then resolve the existing ADMIN account/workspace through `resolveAdminAgentWorkspace()` and Neon.
+- Explicit guest mode → isolated guest workspace only when `PIXELFORGE_GUEST_MODE=true`.
+- Missing/invalid identity → `401`; unavailable account database/tables → `503`.
+
+This upload API is not the same transport as the agent's canonical `.codelab` inline artifact bridge (`/api/agent/bridge/artifacts`). The deployed read-only auth smoke test [46355709744](https://github.com/gavilandavid89-pixel/CodeLab/actions/runs/46355709744) observed `401` without credentials and `404 pixelforge_upload_not_found` with the configured bridge credential, proving the authenticated request reached the Neon-backed upload lookup without writing production rows. It does not certify chunk transfer or commit end-to-end.
+
 ### Estado y persistencia
 - Distinguir estado local, staging temporal, estado persistido en workspace y lectura de vuelta.
 - Una respuesta HTTP exitosa o un estado queued no demuestra persistencia final.
