@@ -42,7 +42,7 @@ const dir = await mkdtemp(join(tmpdir(),'codelab-dance-'));
 try {
   const list = join(dir,'concat.txt');
   const quote = p => p.replaceAll("'", "'\\''");
-  await writeFile(list, `file '${quote(part1)}'\\nfile '${quote(part2)}'\\n`);
+  await writeFile(list, `file '${quote(part1)}'\nfile '${quote(part2)}'\n`);
   run('ffmpeg',['-hide_banner','-y','-f','concat','-safe','0','-i',list,
     '-c:v','copy','-an','-movflags','+faststart',join(dir,'joined-silent.mp4')]);
   run('ffmpeg',['-hide_banner','-y','-i',join(dir,'joined-silent.mp4'),'-i',source,
