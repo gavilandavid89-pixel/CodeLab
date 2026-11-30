@@ -638,3 +638,25 @@ Cuando se cambie el transporte de artefactos, mantener estas invariantes:
 
 
 Este transporte no reemplaza la cola/worker ni el flujo de vídeo. **A/B sigue reservado exclusiva y permanentemente al empaquetado/renderizado de vídeo**; inline se usa para entregar el paquete editable del proyecto.
+
+
+## PixelForge chunk upload API: identidad y workspace (30-11-2026)
+
+El API de snapshots grandes de PixelForge es distinto del inline artifact bridge:
+- `POST /api/pixelforge/projects/uploads`
+- `PUT /api/pixelforge/projects/uploads/{uploadId}/{index}`
+- `GET /api/pixelforge/projects/uploads/{uploadId}`
+- `DELETE /api/pixelforge/projects/uploads/{uploadId}`
+- `POST /api/pixelforge/projects/uploads/{uploadId}/commit`
+
+La resolución del workspace vive en `pixelforge-upload-auth.js` y se ejecuta antes de procesar cada operación:
+1. Si la petición viene del navegador, `getSessionUser(req)` obtiene la sesión y `userWorkspaceId(user)` resuelve su workspace CodeLab.
+2. Si no hay sesión, el servidor compara `x-codelab-agent-bridge-token` con `AGENT_BRIDGE_CONTROL_SECRET` usando comparación de tiempo constante.
+3. Si el token es válido, `resolveAdminAgentWorkspace()` consulta la cuenta ADMIN existente en Neon y devuelve su workspace. No se inventa un workspace a partir del token ni se pide al usuario una credencial nueva.
+4. El modo guest solo prevalece cuando `PIXELFORGE_GUEST_MODE=true` está configurado explícitamente.
+5. Si no se puede resolver una identidad válida, se devuelve `401`; si la base/tablas no están listas, `503`.
+
+El helper no expone secretos ni los escribe en logs. Las pruebas unitarias `tests/pixelforge-upload-auth.test.js` cubren sesión de usuario, token de bridge → ADMIN, credenciales inválidas/ausentes y aislamiento guest. El workflow HTTP read-only [46355709744](https://github.com/gavilandavid89-pixel/CodeLab/actions/runs/46355709744) se ejecutó contra el servicio Render desplegado: sin token obtuvo `401 not_authenticated`; con el secreto configurado en Actions obtuvo `404 pixelforge_upload_not_found` para un ID inexistente. El `404` es esperado: demuestra que la autenticación fue aceptada y que la consulta llegó al store de uploads con el workspace resuelto. La prueba no crea ni modifica filas de Neon production y no demuestra una transferencia completa de chunks/commit.
+
+Este API de uploads de proyectos no sustituye el transporte canónico de paquetes `.codelab` del agente, que sigue siendo `/api/agent/bridge/artifacts` y está especificado en [Transporte inline de artefactos](inline-artifact-bridge.md).
+
