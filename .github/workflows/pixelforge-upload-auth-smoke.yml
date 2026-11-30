@@ -1,0 +1,37 @@
+name: PixelForge upload bridge auth smoke test
+
+on:
+  push:
+    paths:
+      - .github/workflows/pixelforge-upload-auth-smoke.yml
+      - server.js
+      - pixelforge-upload-auth.js
+      - tests/pixelforge-upload-auth.test.js
+
+jobs:
+  production-auth-readonly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify unauthenticated requests are rejected
+        shell: bash
+        run: |
+          set -euo pipefail
+          code=$(curl -sS -o unauth.json -w '%{http_code}' \
+            'https://codelab-qedi.onrender.com/api/pixelforge/projects/uploads/00000000000000000000000000000000')
+          cat unauth.json
+          test "$code" = "401"
+
+      - name: Verify trusted bridge resolves the Neon ADMIN workspace
+        shell: bash
+        env:
+          BRIDGE_TOKEN: ${{ secrets.CODELAB_AGENT_BRIDGE_CONTROL_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "$BRIDGE_TOKEN" || { echo "Missing bridge credential"; exit 1; }
+          code=$(curl -sS -o authenticated.json -w '%{http_code}' \
+            -H "x-codelab-agent-bridge-token: $BRIDGE_TOKEN" \
+            'https://codelab-qedi.onrender.com/api/pixelforge/projects/uploads/00000000000000000000000000000000')
+          cat authenticated.json
+          test "$code" = "404"
+          grep -q '"error":"pixelforge_upload_not_found"' authenticated.json
