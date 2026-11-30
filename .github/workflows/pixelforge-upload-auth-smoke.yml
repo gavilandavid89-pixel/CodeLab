@@ -29,9 +29,22 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$BRIDGE_TOKEN" || { echo "Missing bridge credential"; exit 1; }
-          code=$(curl -sS -o authenticated.json -w '%{http_code}' \
-            -H "x-codelab-agent-bridge-token: $BRIDGE_TOKEN" \
-            'https://codelab-qedi.onrender.com/api/pixelforge/projects/uploads/00000000000000000000000000000000')
+          for attempt in $(seq 1 24); do
+            code=$(curl -sS -o authenticated.json -w '%{http_code}' \
+              -H "x-codelab-agent-bridge-token: $BRIDGE_TOKEN" \
+              'https://codelab-qedi.onrender.com/api/pixelforge/projects/uploads/00000000000000000000000000000000' || true)
+            if [ "$code" = "404" ] && grep -q '"error":"pixelforge_upload_not_found"' authenticated.json; then
+              cat authenticated.json
+              exit 0
+            fi
+            if [ "$code" != "401" ] && [ "$code" != "502" ] && [ "$code" != "503" ] && [ "$code" != "000" ]; then
+              cat authenticated.json
+              echo "Unexpected HTTP status while verifying deployed auth: $code"
+              exit 1
+            fi
+            echo "Waiting for the new Render deployment (attempt $attempt/24; HTTP $code)"
+            sleep 10
+          done
           cat authenticated.json
-          test "$code" = "404"
-          grep -q '"error":"pixelforge_upload_not_found"' authenticated.json
+          echo "The deployed endpoint did not accept the configured bridge credential before timeout."
+          exit 1
