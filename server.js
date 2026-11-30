@@ -15,6 +15,7 @@ const net = require('net');
 const { URL } = require('url');
 const designTools = require('./public/design-tools.js');
 const pixelForgeUploads = require('./pixelforge-upload-store.js');
+const { resolvePixelForgeUploadWorkspace } = require('./pixelforge-upload-auth.js');
 const { validatePixelForgeTiledProjectPayload } = require('./pixelforge-tiled-project-validation.js');
 const pixelForgePatches = require('./pixelforge-patch-store.js');
 const neonEvidence = require('./neon-pixelforge-evidence.js');
@@ -3617,11 +3618,23 @@ const server = http.createServer(async (req, res) => {
         ? pathname.match(/^\/api\/pixelforge\/projects\/uploads\/([a-f0-9]{32})$/) : null;
       if (pixelForgeUploadBegin || pixelForgeUploadChunk || pixelForgeUploadCommit || pixelForgeUploadStatus || pixelForgeUploadCancel) {
         const user = await getSessionUser(req);
-        if (!PIXELFORGE_GUEST_MODE && !user) return sendJson(res, 401, { error: 'not_authenticated' });
         if (!accountPool || !pixelForgeTableReady) {
           return sendJson(res, 503, { error: 'pixelforge_database_unavailable' });
         }
-        const workspaceId = PIXELFORGE_GUEST_MODE ? PIXELFORGE_GUEST_WORKSPACE_ID : userWorkspaceId(user);
+        // Browser requests resolve through their existing CodeLab session. The
+        // trusted native agent bridge has no browser cookie, so its service
+        // credential is mapped to the ADMIN account by reading codelab_accounts
+        // in Neon (the same workspace identity used by CodeLab's admin bridge).
+        const workspaceId = await resolvePixelForgeUploadWorkspace({
+          guestMode: PIXELFORGE_GUEST_MODE,
+          guestWorkspaceId: PIXELFORGE_GUEST_WORKSPACE_ID,
+          user,
+          userWorkspaceId,
+          bridgeToken: req.headers['x-codelab-agent-bridge-token'],
+          bridgeSecret: AGENT_BRIDGE_CONTROL_SECRET,
+          resolveAdminAgentWorkspace
+        });
+        if (!workspaceId) return sendJson(res, 401, { error: 'not_authenticated' });
         try {
           if (pixelForgeUploadBegin) {
             const body = await readBody(req, 1024 * 1024);
