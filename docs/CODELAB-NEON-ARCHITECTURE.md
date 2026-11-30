@@ -66,6 +66,16 @@ La importación/reimportación de un paquete editable verifica primero cada arch
 
 Importación PixelForge nativa verificada en producción el 24-11-2026: [GitHub Actions 45344660920](https://github.com/gavilandavid89-pixel/CodeLab/actions/runs/45344660920). El proyecto `PixelForge — Soldier Walk` quedó persistido en `ws_local_admin` con 20 fotogramas a 12 FPS, cuatro capas, cinco espacios de trabajo independientes y una referencia maestra. La lectura de vuelta confirmó `reloadedFromPersistence: true`.
 
+## Autenticación del upload chunked PixelForge
+
+El API de uploads de proyectos PixelForge (`/api/pixelforge/projects/uploads`) comparte la identidad/workspace de CodeLab:
+- Las peticiones del navegador resuelven el workspace desde la sesión autenticada.
+- El agente confiable, que no tiene cookie de navegador, presenta `x-codelab-agent-bridge-token`. El servidor valida el secreto configurado y llama a `resolveAdminAgentWorkspace()`, que obtiene la cuenta/workspace ADMIN desde Neon.
+- `PIXELFORGE_GUEST_MODE` conserva un workspace guest separado y solo se activa explícitamente.
+- El helper `pixelforge-upload-auth.js` centraliza la resolución y comparación segura del token.
+
+El smoke test HTTP read-only [46355709744](https://github.com/gavilandavid89-pixel/CodeLab/actions/runs/46355709744) verificó en el servicio desplegado el rechazo sin credencial (`401`) y la ruta autenticada hasta la consulta de upload en el workspace resuelto (`404 pixelforge_upload_not_found` para un ID inexistente). No creó datos de prueba en Neon production y no debe describirse como E2E de transferencia/commit. El transporte canónico de paquetes `.codelab` sigue siendo el inline bridge documentado en `inline-artifact-bridge.md`.
+
 ## Recuperación y límites
 
 NOTIFY puede perderse si se produce antes de que LISTEN esté activo; por eso el servidor consulta órdenes queued no expiradas al terminar de armar el listener. El worker también vuelve a consultar la cola al reconectar. Las órdenes tienen expiración, heartbeat durante ejecución y recuperación limitada de filas running abandonadas.
