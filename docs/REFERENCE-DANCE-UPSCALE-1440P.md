@@ -39,3 +39,29 @@ node scripts/join-reference-dance-batches.mjs \
 ## Alcance de persistencia
 
 Este commit registra la especificación y el procedimiento reproducible. Los MP4 se generaron y validaron en el entorno de trabajo; todavía no se han incorporado como blobs binarios a GitHub ni importado como proyecto nativo de PixelForge. La persistencia de CodeLab se resolverá después, como indicó el usuario.
+
+## Segunda pasada — nitidez conservadora por fotograma
+
+Se realizó una segunda versión directamente desde el MP4 original, no desde el primer render, para evitar acumular artefactos de compresión. El usuario autorizó explícitamente trabajar con fotogramas reales del vídeo y mejorar nitidez/resolución.
+
+- Método: extracción por índice de fotograma; tanda 1 = 0–210 y tanda 2 = 211–421.
+- Reescalado: Lanczos a 1440×2560.
+- Enfoque: unsharp espacial moderado (0,28); sin IA generativa, reconstrucción facial, deformación geométrica, interpolación temporal ni cambio de FPS.
+- Codificación de las tandas: H.264, CRF 15; el vídeo final une ambas tandas por copia de flujo y recupera el audio original.
+- Validación final: 422 fotogramas decodificados, 1440×2560, 30 FPS, 14,066667 s, audio presente.
+- SHA-256 tanda 1: `16fcfac7be4845738a05fe1ffded8cde0b166ed135cd66edf306c9684338b2a0`.
+- SHA-256 tanda 2: `af69ad7f2f8c84acd5f6b5a91a3af571035541687f5fb3a144fdafb5cbe67973`.
+- SHA-256 vídeo final: `fc233b2268038b8945a083f361651869d53c2685a589c4df68d2611b1bf39297`.
+
+El resultado mantiene la apariencia real porque cada imagen procede del vídeo original. 1440p es una resolución de salida superior, no una afirmación de detalle nativo 1440p: el escalado y el enfoque moderado no pueden recuperar información que la fuente no contiene.
+
+### Reproducción
+
+`scripts/enhance-reference-dance-two-batches.mjs` reproduce la extracción, el escalado, el enfoque, la unión y la validación. Requiere `ffmpeg` y `ffprobe`:
+
+```bash
+node scripts/enhance-reference-dance-two-batches.mjs tiktok-video-1080p.mp4 ./dance-output
+```
+
+Los MP4 de esta segunda pasada se generaron y validaron localmente. Este cambio versiona el procedimiento y sus hashes; no afirma que los MP4 binarios estén almacenados en GitHub ni que el vídeo se haya importado como 422 cels raster nativos de PixelForge.
+
