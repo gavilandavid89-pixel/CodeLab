@@ -164,6 +164,21 @@ Monta un disco en `/var/data` y define `CODELAB_DATA_DIR=/var/data`. Sin disco, 
 
 Las operaciones sobre proyectos reales del usuario deben conservar la identidad y el workspace **ADMIN** que CodeLab resuelve mediante la configuración y autenticación existentes. Las pruebas aisladas pueden utilizar sesiones locales/headless y directorios temporales; estas sesiones son útiles para automatización, pero no se deben presentar como persistencia en el workspace real. Antes de declarar un cambio del usuario como guardado, verifica la sincronización y vuelve a leer el proyecto desde el servidor. Consulta la [política de cuenta y persistencia](docs/account-admin-and-persistence-policy.md).
 
+## Autenticación del upload chunked de PixelForge
+
+La API de proyectos PixelForge admite cargas grandes por chunks y resuelve el workspace según el origen de la petición:
+
+- Navegador: usa la sesión CodeLab existente y `userWorkspaceId(user)`.
+- Agente de confianza sin cookie: envía el header `x-codelab-agent-bridge-token`; el servidor compara el valor con `CODELAB_AGENT_BRIDGE_CONTROL_SECRET` y resuelve la cuenta/workspace ADMIN mediante la consulta existente a Neon (`codelab_accounts` / `resolveAdminAgentWorkspace()`).
+- El modo guest solo se utiliza cuando `PIXELFORGE_GUEST_MODE=true`; no sustituye la identidad ADMIN en producción.
+- Sin sesión/token válido, la ruta devuelve `401`; si la base o las tablas no están listas, devuelve `503`.
+
+Rutas del upload chunked: `POST /api/pixelforge/projects/uploads`, `PUT /api/pixelforge/projects/uploads/{uploadId}/{index}`, `GET|DELETE /api/pixelforge/projects/uploads/{uploadId}` y `POST /api/pixelforge/projects/uploads/{uploadId}/commit`. La autenticación compartida está implementada en `pixelforge-upload-auth.js`.
+
+**No confundir este API de chunks de documentos PixelForge con el transporte canónico de paquetes editables `.codelab` del agente.** Para ese flujo, seguir [Transporte inline de artefactos](docs/inline-artifact-bridge.md) y sus rutas `/api/agent/bridge/artifacts`.
+
+**Verificación de autenticación desplegada (30-11-2026):** [workflow PixelForge upload bridge auth smoke test](https://github.com/gavilandavid89-pixel/CodeLab/actions/runs/46355709744) terminó en `success`. Sin credencial, la ruta respondió `401 not_authenticated`; con el secreto de bridge configurado en GitHub Actions, resolvió la identidad ADMIN/Neon y respondió `404 pixelforge_upload_not_found` para un ID inexistente. El segundo resultado confirma que pasó autenticación, consultó el workspace en Neon y llegó a la búsqueda de upload. Es una prueba HTTP de autenticación y lectura, sin crear ni modificar filas de producción; **no equivale a una transferencia completa ni a verificar el commit de un proyecto**.
+
 ## Seguridad
 
 - OAuth con `state` anti-CSRF
@@ -261,6 +276,7 @@ Desde el panel principal, **Componentes** abre una biblioteca con secciones HTML
 - Se sincroniza la documentación de versión y dependencias con `package.json`.
 - Se actualiza CI a Node.js 22.17.0, acorde con el mínimo declarado por el proyecto.
 - Se aclara la separación entre el flujo actual Neon/bridge y los antiguos workflows A/B.
+- PixelForge: el upload chunked acepta sesión CodeLab o credencial confiable del bridge, resuelve ADMIN desde Neon y tiene smoke test HTTP read-only desplegado.
 
 ### v2.6.6
 
