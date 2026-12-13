@@ -1,6 +1,8 @@
-const MAX_IMAGES = 24;
-const MAX_IMAGE_LENGTH = 8 * 1024 * 1024;
-const MAX_TOTAL_IMAGE_LENGTH = 48 * 1024 * 1024;
+const MAX_IMAGES = 120;
+const MAX_PROVIDER_BATCH_IMAGES = 24;
+const MAX_IMAGE_LENGTH = 22 * 1024 * 1024;
+const MAX_TOTAL_IMAGE_LENGTH = 256 * 1024 * 1024;
+const MAX_PROVIDER_BATCH_BYTES = 48 * 1024 * 1024;
 const PNG_DATA_URL = /^data:image\/png;base64,iVBORw0KGgo(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 const MODES = new Set(['interface', 'artwork', 'combined', 'animation']);
 
@@ -112,16 +114,34 @@ export function createVisionSnapshot({
   });
 }
 
-export function toProviderImageParts(snapshot) {
+export function toProviderImageParts(snapshot, options = {}) {
   if (!snapshot || !Array.isArray(snapshot.images) || snapshot.images.length < 1 || snapshot.images.length > MAX_IMAGES) {
-    throw new TypeError('Expected a vision snapshot containing 1–24 images.');
+    throw new TypeError('Expected a vision snapshot containing 1–120 images.');
   }
+  const start = Number.isInteger(options.start) ? options.start : 0;
+  const count = Number.isInteger(options.count) ? options.count : MAX_PROVIDER_BATCH_IMAGES;
+  if (start < 0 || count < 1 || count > MAX_PROVIDER_BATCH_IMAGES || start >= snapshot.images.length) {
+    throw new RangeError('Provider image window must select 1–24 images from a valid start index.');
+  }
+  const selected = snapshot.images.slice(start, start + count);
   let totalImageLength = 0;
-  return snapshot.images.map((image, index) => {
-    plainObject(image, 'vision image ' + index);
-    const dataUrl = validateImage(image.dataUrl, 'vision image ' + index);
+  const parts = selected.map((image, offset) => {
+    plainObject(image, 'vision image ' + (start + offset));
+    const dataUrl = validateImage(image.dataUrl, 'vision image ' + (start + offset));
     totalImageLength += dataUrl.length;
-    if (totalImageLength > MAX_TOTAL_IMAGE_LENGTH) throw new RangeError('Vision image payload exceeds the 48 MiB aggregate limit.');
+    if (totalImageLength > MAX_PROVIDER_BATCH_BYTES) throw new RangeError('A provider vision batch cannot exceed 48 MiB.');
     return { type: 'image_url', image_url: { url: dataUrl, detail: 'high' } };
   });
+  return parts;
+}
+
+export function toProviderImageBatches(snapshot) {
+  if (!snapshot || !Array.isArray(snapshot.images) || snapshot.images.length < 1 || snapshot.images.length > MAX_IMAGES) {
+    throw new TypeError('Expected a vision snapshot containing 1–120 images.');
+  }
+  const batches = [];
+  for (let start = 0; start < snapshot.images.length; start += MAX_PROVIDER_BATCH_IMAGES) {
+    batches.push(toProviderImageParts(snapshot, { start, count: Math.min(MAX_PROVIDER_BATCH_IMAGES, snapshot.images.length - start) }));
+  }
+  return batches;
 }
