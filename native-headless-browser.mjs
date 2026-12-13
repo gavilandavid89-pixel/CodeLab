@@ -104,6 +104,138 @@ async function executeAction(page, action, index) {
         artifact: { stored: false, mimeType: 'image/png', sizeBytes: bytes.length, dataBase64: bytes.toString('base64') }
       };
     }
+    case 'animation_observer_playback': {
+      const frames = action.frames;
+      if (!Array.isArray(frames) || frames.length < 1 || frames.length > 24) {
+        throw new Error('animation_observer_playback requires 1–24 ordered frames per lossless batch.');
+      }
+      const playbackSpeed = Number(action.playback_speed ?? 1);
+      if (!Number.isFinite(playbackSpeed) || playbackSpeed <= 0 || playbackSpeed > 16) {
+        throw new Error('animation_observer_playback playback_speed must be greater than 0 and no more than 16.');
+      }
+      const firstIndex = Number.isInteger(action.start_index) ? action.start_index : frames[0]?.index;
+      let previousIndex = firstIndex - 1;
+      let rawBytes = 0;
+      for (const frame of frames) {
+        if (!frame || !Number.isInteger(frame.index) || frame.index !== previousIndex + 1) {
+          throw new Error('Animation observer frames must be consecutive and in ascending index order.');
+        }
+        if (!Number.isInteger(frame.width) || !Number.isInteger(frame.height) ||
+            frame.width < 1 || frame.height < 1 || frame.width > 4096 || frame.height > 4096) {
+          throw new Error('Animation observer frame dimensions are invalid.');
+        }
+        if (typeof frame.pixels !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(frame.pixels)) {
+          throw new Error('Animation observer frame pixels must be RGBA Base64.');
+        }
+        const bytes = Buffer.from(frame.pixels, 'base64');
+        if (bytes.length !== frame.width * frame.height * 4) {
+          throw new Error('Animation observer frame ' + frame.index + ' has an invalid RGBA byte length.');
+        }
+        rawBytes += bytes.length;
+        if (rawBytes > 64 * 1024 * 1024) throw new Error('Animation observer batch exceeds the 64 MiB raw RGBA limit.');
+        if (!Number.isFinite(frame.durationMs) || frame.durationMs < 1 || frame.durationMs > 60000) {
+          throw new Error('Animation observer frame durations must be from 1 to 60000 ms.');
+        }
+        previousIndex = frame.index;
+      }
+      const observation = await page.evaluate(async ({ frames, playbackSpeed, autoPlay }) => {
+        const existing = document.getElementById('codelab-lossless-visual-observer');
+        existing?.remove();
+        const root = document.createElement('section');
+        root.id = 'codelab-lossless-visual-observer';
+        root.setAttribute('aria-label', 'PixelForge lossless visual observer');
+        Object.assign(root.style, {
+          position: 'fixed', inset: '12px', zIndex: '2147483647',
+          display: 'flex', flexDirection: 'column', gap: '10px',
+          padding: '14px', background: '#10131b', color: '#f4f6fb',
+          border: '1px solid #596273', borderRadius: '12px',
+          font: '13px system-ui,sans-serif', boxShadow: '0 12px 48px #000a'
+        });
+        const bar = document.createElement('div');
+        Object.assign(bar.style, { display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' });
+        const heading = document.createElement('strong');
+        heading.textContent = 'PixelForge · Visual Observer';
+        const play = document.createElement('button');
+        play.type = 'button'; play.textContent = '▶ Play';
+        const pause = document.createElement('button');
+        pause.type = 'button'; pause.textContent = 'Ⅱ Pause';
+        const status = document.createElement('span');
+        status.textContent = 'Ready';
+        const progress = document.createElement('progress');
+        progress.max = frames.length; progress.value = 0;
+        progress.style.flex = '1';
+        for (const button of [play, pause]) Object.assign(button.style, {
+          padding: '8px 14px', borderRadius: '8px', border: '1px solid #778399',
+          background: '#252d3c', color: '#fff', cursor: 'pointer'
+        });
+        bar.append(heading, play, pause, status, progress);
+        const stage = document.createElement('div');
+        Object.assign(stage.style, {
+          flex: '1', minHeight: '0', display: 'grid', placeItems: 'center',
+          overflow: 'auto', background: 'repeating-conic-gradient(#222 0 25%,#181818 0 50%) 50% / 24px 24px'
+        });
+        const canvas = document.createElement('canvas');
+        const first = frames[0];
+        canvas.width = first.width; canvas.height = first.height;
+        Object.assign(canvas.style, { maxWidth: '100%', maxHeight: '100%', width: 'auto', height: 'auto', imageRendering: 'pixelated' });
+        stage.append(canvas);
+        const footer = document.createElement('div');
+        footer.textContent = 'Captura lossless · frames consecutivos · sin descarte';
+        root.append(bar, stage, footer);
+        document.body.append(root);
+        const ctx = canvas.getContext('2d', { alpha: true });
+        let playing = false;
+        let pauseRequested = false;
+        play.addEventListener('click', () => { playing = true; pauseRequested = false; status.textContent = 'Playing'; });
+        pause.addEventListener('click', () => { pauseRequested = true; playing = false; status.textContent = 'Paused'; });
+        const waitPaint = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+        const captured = [];
+        const startedAt = performance.now();
+        let extendedPlaybackMs = 0;
+        for (let offset = 0; offset < frames.length; offset++) {
+          if (!playing && autoPlay && offset === 0) play.click();
+          while (!playing && !pauseRequested) await wait(16);
+          if (pauseRequested) break;
+          const frame = frames[offset];
+          const binary = atob(frame.pixels);
+          const rgba = new Uint8ClampedArray(binary.length);
+          for (let i = 0; i < binary.length; i++) rgba[i] = binary.charCodeAt(i);
+          canvas.width = frame.width; canvas.height = frame.height;
+          ctx.putImageData(new ImageData(rgba, frame.width, frame.height), 0, 0);
+          status.textContent = 'Frame ' + frame.index + ' / ' + frames[frames.length - 1].index;
+          progress.value = offset + 1;
+          await waitPaint();
+          const image = canvas.toDataURL('image/png');
+          if (image.length > 8 * 1024 * 1024) throw new Error('Captured frame PNG exceeds the 8 MiB image limit.');
+          captured.push({ index: frame.index, durationMs: frame.durationMs, image });
+          const logicalMs = frame.durationMs / playbackSpeed;
+          const captureStarted = performance.now();
+          await wait(logicalMs);
+          extendedPlaybackMs += Math.max(0, performance.now() - captureStarted - logicalMs);
+          if (pauseRequested) break;
+        }
+        playing = false;
+        status.textContent = pauseRequested ? 'Paused · batch incomplete' : 'Captured ' + captured.length + ' / ' + frames.length;
+        play.textContent = '▶ Play again';
+        return {
+          captured,
+          complete: captured.length === frames.length,
+          playbackSpeed,
+          elapsedWallMs: performance.now() - startedAt,
+          timing: 'Each frame is captured before advancing; capture overhead extends the hold rather than dropping a frame.'
+        };
+      }, { frames, playbackSpeed, autoPlay: action.auto_play !== false });
+      return {
+        type, captured: observation.captured.length, complete: observation.complete,
+        playbackSpeed: observation.playbackSpeed, elapsedWallMs: observation.elapsedWallMs,
+        timing: observation.timing,
+        frames: observation.captured.map(frame => ({
+          index: frame.index, durationMs: frame.durationMs,
+          artifact: { stored: false, mimeType: 'image/png', dataUrl: frame.image }
+        }))
+      };
+    }
     case 'record_video': {
       const durationMs = Number.isInteger(action.duration_ms) ? action.duration_ms : 5000;
       if (durationMs < 1000 || durationMs > 30000) throw new Error('record_video duration must be from 1 to 30 seconds.');
