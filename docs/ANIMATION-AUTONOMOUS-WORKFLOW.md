@@ -397,3 +397,18 @@ El inbox resuelve el transporte/importación del proyecto; no cambia la función
 ## Implementaciones de animación registradas
 
 - [PixelForge — El ser devora la galaxia (27-11-2026)](EL-SER-DEVORA-LA-GALAXIA-ANIMATION-2026-11-27.md): proyecto de 60 fotogramas a 8 FPS, con estado explícito de validación e importación.
+
+
+## Inspección de animación dentro del entorno Headless (Visual Observer)
+
+Antes de aceptar una animación editada por el agente, ejecutar la inspección visual local del Headless:
+
+1. Ejecutar `animation.sequence.export` sobre el rango completo. Si el presupuesto de 64 MiB RGBA no permite exportarlo de una vez, dividirlo en rangos inclusivos consecutivos.
+2. Enviar cada lote de hasta 24 frames al host local `native-headless-browser.mjs` mediante `animation_observer_playback`.
+3. Usar Play para reproducir la secuencia con `durationMs / playbackSpeed`; Pause mantiene el frame actual. El host captura cada frame antes de avanzar y no descarta fotogramas para cumplir el reloj.
+4. Entregar al módulo de visión las imágenes PNG devueltas en el orden original y revisar las transiciones consecutivas entre lotes, sin confundir un lote con el timeline completo.
+5. Registrar el rango y los índices inspeccionados. Si `complete` es falso, no declarar el lote inspeccionado por completo.
+
+Esta inspección corre en el entorno del agente, sobre el compuesto RGBA del proyecto. No usa Render ni un proveedor de vídeo externo, y no modifica el Play normal de PixelForge ni Video Composer.
+
+**Límite importante:** Visual Observer permite al agente ver y revisar los fotogramas editables mientras trabaja, pero no sustituye la inspección del WebM final completo descrita más abajo. La exportación final puede introducir diferencias que solo aparecen en el render final.
