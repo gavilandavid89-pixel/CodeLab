@@ -143,8 +143,22 @@ export function toProviderImageBatches(snapshot) {
     throw new TypeError('Expected a vision snapshot containing 1–120 images.');
   }
   const batches = [];
-  for (let start = 0; start < snapshot.images.length; start += MAX_PROVIDER_BATCH_IMAGES) {
-    batches.push(toProviderImageParts(snapshot, { start, count: Math.min(MAX_PROVIDER_BATCH_IMAGES, snapshot.images.length - start) }));
+  let start = 0;
+  while (start < snapshot.images.length) {
+    let count = 0;
+    let bytes = 0;
+    while (start + count < snapshot.images.length && count < MAX_PROVIDER_BATCH_IMAGES) {
+      const image = snapshot.images[start + count];
+      plainObject(image, 'vision image ' + (start + count));
+      const dataUrl = validateImage(image.dataUrl, 'vision image ' + (start + count));
+      if (count > 0 && bytes + dataUrl.length > MAX_PROVIDER_BATCH_BYTES) break;
+      if (dataUrl.length > MAX_PROVIDER_BATCH_BYTES) throw new RangeError('A single provider image exceeds the 48 MiB batch budget.');
+      bytes += dataUrl.length;
+      count++;
+    }
+    if (count < 1) throw new RangeError('Unable to construct a non-empty provider image batch.');
+    batches.push(toProviderImageParts(snapshot, { start, count }));
+    start += count;
   }
   return batches;
 }
