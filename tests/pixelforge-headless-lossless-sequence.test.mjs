@@ -101,6 +101,7 @@ test('animation vision accepts up to 120 frames and splits provider requests int
     project: { name: '120-frame-quality-check' },
     animation: { fps: 25, loop: true, frames },
   });
+  assert.throws(() => toProviderImageParts(snapshot), /toProviderImageBatches/);
   const batches = toProviderImageBatches(snapshot);
   assert.deepEqual(batches.map(batch => batch.length), [24, 24, 24, 24, 24]);
   assert.equal(batches.flat().length, 120);
