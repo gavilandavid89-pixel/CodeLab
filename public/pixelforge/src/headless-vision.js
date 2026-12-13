@@ -1,5 +1,6 @@
 const MAX_IMAGES = 24;
 const MAX_IMAGE_LENGTH = 8 * 1024 * 1024;
+const MAX_TOTAL_IMAGE_LENGTH = 48 * 1024 * 1024;
 const PNG_DATA_URL = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
 const MODES = new Set(['interface', 'artwork', 'combined', 'animation']);
 
@@ -32,8 +33,16 @@ export function createVisionSnapshot({
   if ((mode === 'interface' || mode === 'combined') && !interfaceImage) throw new TypeError('This vision mode requires an interface screenshot.');
   if ((mode === 'artwork' || mode === 'combined') && !artworkImage) throw new TypeError('This vision mode requires an artwork image.');
   const images = [];
-  if (mode === 'interface' || mode === 'combined') images.push({ role: 'interface', label: 'Editor interface screenshot', dataUrl: validateImage(interfaceImage, 'interfaceImage') });
-  if (mode === 'artwork' || mode === 'combined') images.push({ role: 'artwork', label: 'Full artwork composite', dataUrl: validateImage(artworkImage, 'artworkImage') });
+  let totalImageLength = 0;
+  const addImage = image => {
+    totalImageLength += image.dataUrl.length;
+    if (totalImageLength > MAX_TOTAL_IMAGE_LENGTH) {
+      throw new RangeError('Vision image payload exceeds the 48 MiB aggregate limit.');
+    }
+    images.push(image);
+  };
+  if (mode === 'interface' || mode === 'combined') addImage({ role: 'interface', label: 'Editor interface screenshot', dataUrl: validateImage(interfaceImage, 'interfaceImage') });
+  if (mode === 'artwork' || mode === 'combined') addImage({ role: 'artwork', label: 'Full artwork composite', dataUrl: validateImage(artworkImage, 'artworkImage') });
   const safeProject = plainObject(project, 'project');
   const safeViewport = viewport === null ? null : plainObject(viewport, 'viewport');
   const safeSelection = selection === null ? null : plainObject(selection, 'selection');
@@ -43,18 +52,44 @@ export function createVisionSnapshot({
     if (!Array.isArray(animation.frames) || animation.frames.length < 1 || animation.frames.length > MAX_IMAGES - images.length) {
       throw new RangeError('Animation must contain between 1 and ' + (MAX_IMAGES - images.length) + ' visible frames.');
     }
+    let previousIndex = null;
+    const seenIds = new Set();
     const frames = animation.frames.map((frame, index) => {
       plainObject(frame, 'animation frame ' + index);
-      if (!Number.isInteger(frame.index) || frame.index < 0) throw new TypeError('Frame index must be a non-negative integer.');
+      if (!Number.isInteger(frame.index) || frame.index < 0 ||
+          (previousIndex !== null && frame.index !== previousIndex + 1)) {
+        throw new TypeError('Animation frame indices must be non-negative, unique and consecutive in ascending order.');
+      }
+      previousIndex = frame.index;
+      if (frame.id !== undefined && frame.id !== null) {
+        if (typeof frame.id !== 'string' || !frame.id || frame.id.length > 256 || seenIds.has(frame.id)) {
+          throw new TypeError('Animation frame IDs must be unique non-empty strings up to 256 characters.');
+        }
+        seenIds.add(frame.id);
+      }
+      if (frame.name !== undefined && frame.name !== null &&
+          (typeof frame.name !== 'string' || frame.name.length > 120)) {
+        throw new TypeError('Animation frame names must be strings up to 120 characters.');
+      }
       if (!Number.isFinite(frame.durationMs) || frame.durationMs < 1 || frame.durationMs > 60000) throw new RangeError('Frame duration must be between 1 and 60000 ms.');
       const dataUrl = validateImage(frame.image, 'frame ' + index + ' image');
-      images.push({ role: 'animation-frame', label: 'Animation frame ' + frame.index + ' (' + frame.durationMs + ' ms)', dataUrl });
-      return { index: frame.index, durationMs: frame.durationMs, name: typeof frame.name === 'string' ? frame.name.slice(0, 120) : null };
+      addImage({ role: 'animation-frame', label: 'Animation frame ' + frame.index + ' (' + frame.durationMs + ' ms)', dataUrl });
+      return { index: frame.index, id: frame.id ?? null, durationMs: frame.durationMs, name: frame.name ?? null };
     });
+    if (animation.fps !== undefined && (!Number.isFinite(animation.fps) || animation.fps <= 0 || animation.fps > 120)) {
+      throw new RangeError('Animation FPS must be greater than 0 and no more than 120.');
+    }
+    if (animation.loop !== undefined && typeof animation.loop !== 'boolean') {
+      throw new TypeError('Animation loop must be a boolean.');
+    }
+    if (animation.selectedFrame !== undefined && animation.selectedFrame !== null &&
+        (!Number.isInteger(animation.selectedFrame) || animation.selectedFrame < 0)) {
+      throw new TypeError('Animation selectedFrame must be a non-negative integer.');
+    }
     safeAnimation = {
-      fps: Number.isFinite(animation.fps) && animation.fps > 0 && animation.fps <= 120 ? animation.fps : null,
-      loop: animation.loop !== false,
-      selectedFrame: Number.isInteger(animation.selectedFrame) ? animation.selectedFrame : null,
+      fps: animation.fps ?? null,
+      loop: animation.loop ?? true,
+      selectedFrame: animation.selectedFrame ?? null,
       frames,
     };
   }
