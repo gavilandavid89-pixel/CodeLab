@@ -225,7 +225,7 @@ async function executeAction(page, action, index) {
           await waitPaint();
           const image = canvas.toDataURL('image/png');
           if (image.length > 8 * 1024 * 1024) throw new Error('Captured frame PNG exceeds the 8 MiB image limit.');
-          captured.push({ index: frame.index, durationMs: frame.durationMs, image });
+          captured.push({ index: frame.index, id: frame.id || null, name: typeof frame.name === 'string' ? frame.name : null, durationMs: frame.durationMs, image });
           await waitWhilePlaying(frame.durationMs / playbackSpeed);
         }
         playing = false;
