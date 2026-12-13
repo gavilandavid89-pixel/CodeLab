@@ -213,7 +213,8 @@ async function executeAction(page, action, index) {
         let stopReason = null;
         const captured = [];
         let capturedPngBytes = 0;
-        const MAX_PNG_BYTES = 48 * 1024 * 1024;
+        const MAX_PNG_BYTES = 36 * 1024 * 1024;
+        let capturedDataUrlChars = 0;
         const startedAt = performance.now();
         const deadline = startedAt + timeoutMs;
         const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -285,10 +286,14 @@ async function executeAction(page, action, index) {
                 throw new Error('PNG capture exceeds the per-frame 8 MiB or batch 48 MiB artifact budget.');
               }
               const image = await blobToDataUrl(blob);
-              if (typeof image !== 'string' || !image.startsWith('data:image/png;base64,')) {
-                throw new Error('PNG data URL conversion returned an invalid result.');
+              if (typeof image !== 'string' || !image.startsWith('data:image/png;base64,iVBORw0KGgo')) {
+                throw new Error('PNG data URL conversion returned an invalid PNG signature.');
+              }
+              if (image.length > 8 * 1024 * 1024 || capturedDataUrlChars + image.length > 48 * 1024 * 1024) {
+                throw new Error('PNG data URL exceeds the 8 MiB per-frame or 48 MiB batch vision budget.');
               }
               capturedPngBytes += blob.size;
+              capturedDataUrlChars += image.length;
               captured.push({
                 index: frame.index, id: frame.id || null,
                 name: typeof frame.name === 'string' ? frame.name : null,
