@@ -595,3 +595,10 @@ const imageParts = toProviderImageParts(snapshot);
 ```
 
 `imageParts` conserva el orden de las imágenes. Inspeccionar todos los lotes en secuencia y registrar el rango cubierto; el modo `animation` no incluye captura de UI ni artwork adicional.
+
+
+### Robustez y límites del Visual Observer
+
+animation_observer_playback valida índices consecutivos y no negativos, identidad de frame, Base64 RGBA canónico, dimensiones, duración y presupuesto RGBA antes de abrir el panel. El panel incluye Play/Pause/Stop, timeout de observación (5 minutos por defecto; configurable entre 10 segundos y 30 minutos), captura PNG con límites de 8 MiB por frame y 48 MiB de salida acumulada. Un error devuelve el resultado parcial con complete: false, error, stopReason y failedAtIndex cuando estén disponibles. El host marca la ejecución como no aprobada si cualquier lote termina incompleto.
+
+El módulo de visión rechaza PNGs sin firma PNG, secuencias con índices discontinuos o IDs repetidos, metadatos de reproducción inválidos y paquetes que superen 24 imágenes o 48 MiB agregados. El agente no debe interpretar capturas parciales como evidencia suficiente ni combinar un reintento con frames duplicados.
