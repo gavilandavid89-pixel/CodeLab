@@ -316,6 +316,7 @@ async function executeAction(page, action, index) {
         playing = false;
         stopped = true;
         const complete = captured.length === frames.length && !error && !stopReason;
+        if (!complete && failedAtIndex === null) failedAtIndex = frames[captured.length]?.index ?? null;
         setStatus(complete ? 'Captured ' + captured.length + ' / ' + frames.length :
           'Incomplete · ' + captured.length + ' / ' + frames.length + (stopReason ? ' · ' + stopReason : ''));
         for (const button of [play, pause, stop]) button.disabled = true;
@@ -323,13 +324,14 @@ async function executeAction(page, action, index) {
         play.textContent = complete ? '✓ Captured' : 'Capture ended';
         return {
           captured, complete, error, failedAtIndex, stopReason,
-          expectedCount: frames.length, playbackSpeed,
+          expectedCount: frames.length, startIndex: frames[0].index, endIndex: frames[frames.length - 1].index, playbackSpeed,
           elapsedWallMs: performance.now() - startedAt,
           timing: 'Every captured frame is confirmed before advancing; pauses hold the frame, and capture overhead extends the hold instead of dropping frames.'
         };
       }, { frames, playbackSpeed, autoPlay: action.auto_play !== false, timeoutMs });
       return {
         type, captured: observation.captured.length, expectedCount: observation.expectedCount,
+        startIndex: observation.startIndex, endIndex: observation.endIndex,
         complete: observation.complete, error: observation.error,
         failedAtIndex: observation.failedAtIndex, stopReason: observation.stopReason,
         playbackSpeed: observation.playbackSpeed, elapsedWallMs: observation.elapsedWallMs,
