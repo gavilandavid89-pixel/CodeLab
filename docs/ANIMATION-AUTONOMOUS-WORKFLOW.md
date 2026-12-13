@@ -403,7 +403,7 @@ El inbox resuelve el transporte/importación del proyecto; no cambia la función
 
 Antes de aceptar una animación editada por el agente, ejecutar la inspección visual local del Headless:
 
-1. Ejecutar `animation.sequence.export` sobre el rango completo. Si el presupuesto de 64 MiB RGBA no permite exportarlo de una vez, dividirlo en rangos inclusivos consecutivos.
+1. Ejecutar `animation.sequence.export` sobre el rango completo. Si el presupuesto de 256 MiB RGBA no permite exportarlo de una vez, dividirlo en rangos inclusivos consecutivos.
 2. Enviar cada lote de hasta 120 frames al host local `native-headless-browser.mjs` mediante `animation_observer_playback`.
 3. Usar Play para reproducir la secuencia con `durationMs / playbackSpeed`; Pause mantiene el frame actual. El host captura cada frame antes de avanzar y no descarta fotogramas para cumplir el reloj.
 4. Entregar al módulo de visión las imágenes PNG devueltas en el orden original y revisar las transiciones consecutivas entre lotes, sin confundir un lote con el timeline completo.
