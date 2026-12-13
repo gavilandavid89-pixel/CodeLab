@@ -51,7 +51,7 @@ export const HEADLESS_CAPABILITIES = Object.freeze({
     'vector.precision.configure', 'vector.frames.set',
   ]),
   animationActions: Object.freeze([
-    'animation.get_summary', 'animation.undo', 'animation.redo',
+    'animation.sequence.export', 'animation.get_summary', 'animation.undo', 'animation.redo',
     'animation.frame.add_from_layer', 'animation.frame.capture_composite',
     'animation.frame.capture_document', 'animation.frame.duplicate',
     'animation.frame.delete', 'animation.frame.reorder', 'animation.frame.set_duration',
@@ -607,6 +607,89 @@ export class HeadlessEditorRuntime {
         return { ok: true, action: action.name, result: { beforeIndex, afterIndex, ...result } };
       } catch (error) {
         return { ok: false, action: action.name, error: { code: 'operation_failed', message: error instanceof Error ? error.message : 'Motion analysis failed.' } };
+      }
+    }
+    if (action?.name === 'animation.sequence.export') {
+      try {
+        const timeline = this.#sandboxAnimation;
+        const frameCount = timeline.frames.length;
+        if (!frameCount) throw new RangeError('Cannot export an empty animation sequence.');
+        const width = this.#workspace.sandbox.width;
+        const height = this.#workspace.sandbox.height;
+        const bytesPerFrame = width * height * 4;
+        const totalRawBytes = bytesPerFrame * frameCount;
+        if (totalRawBytes > HEADLESS_CAPABILITIES.maxRawAnimationBytes) {
+          throw new RangeError('Animation sequence exceeds the 64 MiB raw-frame budget; export it in smaller ranges.');
+        }
+        const startIndex = action.startIndex ?? 0;
+        const endIndex = action.endIndex ?? frameCount - 1;
+        if (!Number.isInteger(startIndex) || !Number.isInteger(endIndex) ||
+            startIndex < 0 || endIndex < startIndex || endIndex >= frameCount) {
+          throw new RangeError('Animation sequence range must be an inclusive, valid frame-index range.');
+        }
+        const selectedFrames = timeline.frames.slice(startIndex, endIndex + 1);
+        const selectedRawBytes = bytesPerFrame * selectedFrames.length;
+        if (selectedRawBytes > HEADLESS_CAPABILITIES.maxRawAnimationBytes) {
+          throw new RangeError('Requested animation range exceeds the 64 MiB raw-frame budget.');
+        }
+        const frames = selectedFrames.map((frame, offset) => {
+          const index = startIndex + offset;
+          const composite = applyAnimationAction(timeline, this.#workspace.sandbox, {
+            name: 'animation.frame.get_composite',
+            index,
+          });
+          if (!composite?.result?.pixels) throw new Error('Could not compose animation frame ' + index + '.');
+          return {
+            index,
+            id: frame.id,
+            name: frame.name || 'Frame ' + (index + 1),
+            durationMs: frame.durationMs,
+            width,
+            height,
+            format: 'rgba-base64',
+            pixels: composite.result.pixels,
+          };
+        });
+        return {
+          ok: true,
+          action: action.name,
+          result: {
+            format: 'pixelforge-lossless-frame-sequence/v1',
+            width,
+            height,
+            frameCount,
+            startIndex,
+            endIndex,
+            exportedFrameCount: frames.length,
+            fps: timeline.fps,
+            playbackSpeed: timeline.playbackSpeed ?? 1,
+            loop: timeline.loop !== false,
+            totalDurationMs: frames.reduce((sum, frame) => sum + frame.durationMs, 0),
+            rawBytes: selectedRawBytes,
+            frames,
+            integrity: {
+              ordered: frames.every((frame, index) => frame.index === startIndex + index),
+              completeRange: frames.length === endIndex - startIndex + 1,
+              noFramesDropped: true,
+              source: 'headless-animation-composite',
+            },
+            guidance: {
+              playback: 'Use each frame durationMs divided by playbackSpeed as its logical display duration.',
+              capture: 'Capture or inspect every returned frame in index order. Do not advance while a frame capture is pending.',
+              batching: 'If the vision input limit is reached, split the requested range into smaller inclusive startIndex/endIndex ranges.',
+              timing: 'Lossless inspection preserves logical timing; if capture or analysis is slower than playback, hold the current frame rather than dropping frames.',
+            },
+          },
+        };
+      } catch (error) {
+        return {
+          ok: false,
+          action: action.name,
+          error: {
+            code: error instanceof RangeError ? 'out_of_bounds_or_limit' : 'operation_failed',
+            message: error instanceof Error ? error.message : 'Animation sequence export failed.',
+          },
+        };
       }
     }
     if (action && typeof action.name === 'string' && action.name.startsWith('animation.')) {
