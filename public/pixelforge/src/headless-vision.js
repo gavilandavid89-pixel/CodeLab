@@ -30,6 +30,8 @@ export function createVisionSnapshot({
   animation = null,
 } = {}) {
   if (!MODES.has(mode)) throw new TypeError('Vision mode must be interface, artwork, combined, or animation.');
+  if (mode === 'animation' && animation === null) throw new TypeError('Animation vision mode requires an animation sequence.');
+  if (animation !== null && mode !== 'animation') throw new TypeError('Animation frames require vision mode=animation.');
   if ((mode === 'interface' || mode === 'combined') && !interfaceImage) throw new TypeError('This vision mode requires an interface screenshot.');
   if ((mode === 'artwork' || mode === 'combined') && !artworkImage) throw new TypeError('This vision mode requires an artwork image.');
   const images = [];
@@ -90,14 +92,15 @@ export function createVisionSnapshot({
       fps: animation.fps ?? null,
       loop: animation.loop ?? true,
       selectedFrame: animation.selectedFrame ?? null,
-      frames,
+      frames: Object.freeze(frames),
     };
+    Object.freeze(safeAnimation);
   }
   const snapshot = {
     mode,
-    project: { ...safeProject },
-    viewport: safeViewport ? { ...safeViewport } : null,
-    selection: safeSelection ? { ...safeSelection } : null,
+    project: Object.freeze({ ...safeProject }),
+    viewport: safeViewport ? Object.freeze({ ...safeViewport }) : null,
+    selection: safeSelection ? Object.freeze({ ...safeSelection }) : null,
     animation: safeAnimation,
     images: images.map(({ role, label }) => ({ role, label })),
   };
@@ -110,9 +113,15 @@ export function createVisionSnapshot({
 }
 
 export function toProviderImageParts(snapshot) {
-  if (!snapshot || !Array.isArray(snapshot.images)) throw new TypeError('Expected a vision snapshot.');
-  return snapshot.images.map(image => ({
-    type: 'image_url',
-    image_url: { url: image.dataUrl, detail: 'high' },
-  }));
+  if (!snapshot || !Array.isArray(snapshot.images) || snapshot.images.length < 1 || snapshot.images.length > MAX_IMAGES) {
+    throw new TypeError('Expected a vision snapshot containing 1–24 images.');
+  }
+  let totalImageLength = 0;
+  return snapshot.images.map((image, index) => {
+    plainObject(image, 'vision image ' + index);
+    const dataUrl = validateImage(image.dataUrl, 'vision image ' + index);
+    totalImageLength += dataUrl.length;
+    if (totalImageLength > MAX_TOTAL_IMAGE_LENGTH) throw new RangeError('Vision image payload exceeds the 48 MiB aggregate limit.');
+    return { type: 'image_url', image_url: { url: dataUrl, detail: 'high' } };
+  });
 }
