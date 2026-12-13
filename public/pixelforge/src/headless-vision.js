@@ -1,7 +1,7 @@
 const MAX_IMAGES = 24;
 const MAX_IMAGE_LENGTH = 8 * 1024 * 1024;
 const MAX_TOTAL_IMAGE_LENGTH = 48 * 1024 * 1024;
-const PNG_DATA_URL = /^data:image\/png;base64,(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+const PNG_DATA_URL = /^data:image\/png;base64,iVBORw0KGgo(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 const MODES = new Set(['interface', 'artwork', 'combined', 'animation']);
 
 function validateImage(image, label) {
