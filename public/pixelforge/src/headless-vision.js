@@ -1,7 +1,7 @@
 const MAX_IMAGES = 24;
 const MAX_IMAGE_LENGTH = 8 * 1024 * 1024;
 const PNG_DATA_URL = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
-const MODES = new Set(['interface', 'artwork', 'combined']);
+const MODES = new Set(['interface', 'artwork', 'combined', 'animation']);
 
 function validateImage(image, label) {
   if (typeof image !== 'string' || !PNG_DATA_URL.test(image) || image.length > MAX_IMAGE_LENGTH) {
@@ -29,11 +29,11 @@ export function createVisionSnapshot({
   animation = null,
 } = {}) {
   if (!MODES.has(mode)) throw new TypeError('Vision mode must be interface, artwork, or combined.');
-  if (mode !== 'artwork' && !interfaceImage) throw new TypeError('This vision mode requires an interface screenshot.');
-  if (mode !== 'interface' && !artworkImage) throw new TypeError('This vision mode requires an artwork image.');
+  if ((mode === 'interface' || mode === 'combined') && !interfaceImage) throw new TypeError('This vision mode requires an interface screenshot.');
+  if ((mode === 'artwork' || mode === 'combined') && !artworkImage) throw new TypeError('This vision mode requires an artwork image.');
   const images = [];
-  if (mode !== 'artwork') images.push({ role: 'interface', label: 'Editor interface screenshot', dataUrl: validateImage(interfaceImage, 'interfaceImage') });
-  if (mode !== 'interface') images.push({ role: 'artwork', label: 'Full artwork composite', dataUrl: validateImage(artworkImage, 'artworkImage') });
+  if (mode === 'interface' || mode === 'combined') images.push({ role: 'interface', label: 'Editor interface screenshot', dataUrl: validateImage(interfaceImage, 'interfaceImage') });
+  if (mode === 'artwork' || mode === 'combined') images.push({ role: 'artwork', label: 'Full artwork composite', dataUrl: validateImage(artworkImage, 'artworkImage') });
   const safeProject = plainObject(project, 'project');
   const safeViewport = viewport === null ? null : plainObject(viewport, 'viewport');
   const safeSelection = selection === null ? null : plainObject(selection, 'selection');
@@ -81,3 +81,25 @@ export function toProviderImageParts(snapshot) {
     image_url: { url: image.dataUrl, detail: 'high' },
   }));
 }
+
+
+### Modo de visión `animation`
+
+`createVisionSnapshot({ mode: 'animation', animation })` admite hasta 24 imágenes de fotogramas sin reservar espacios para una captura de interfaz o una imagen fija de artwork. Es el modo preferido para recibir lotes de `animation_observer_playback`: convierte los PNGs del lote en una secuencia visual ordenada con sus índices y duraciones.
+
+```js
+const snapshot = createVisionSnapshot({
+  mode: 'animation',
+  project: { name: 'Scene' },
+  animation: {
+    fps: sequence.fps,
+    loop: sequence.loop,
+    frames: observedFrames.map(frame => ({
+      index: frame.index,
+      durationMs: frame.durationMs,
+      image: frame.artifact.dataUrl,
+    })),
+  },
+});
+const imageParts = toProviderImageParts(snapshot);
+```
