@@ -1,7 +1,7 @@
 const MAX_IMAGES = 120;
 const MAX_PROVIDER_BATCH_IMAGES = 24;
-const MAX_IMAGE_LENGTH = 86 * 1024 * 1024;
-const MAX_TOTAL_IMAGE_LENGTH = 683 * 1024 * 1024;
+const MAX_IMAGE_LENGTH = 107 * 1024 * 1024;
+const MAX_TOTAL_IMAGE_LENGTH = 427 * 1024 * 1024;
 const MAX_PROVIDER_BATCH_BYTES = 128 * 1024 * 1024;
 const PNG_DATA_URL_PREFIX = 'data:image/png;base64,';
 const BASE64_CHUNK_SIZE = 64 * 1024;
@@ -23,7 +23,7 @@ function validateImage(image, label) {
   if (typeof image !== 'string' || image.length > MAX_IMAGE_LENGTH ||
       !image.startsWith(PNG_DATA_URL_PREFIX + 'iVBORw0KGgo') ||
       !isCanonicalBase64Payload(image.slice(PNG_DATA_URL_PREFIX.length))) {
-    throw new TypeError(label + ' must be a valid PNG data URL no larger than 86 MiB.');
+    throw new TypeError(label + ' must be a valid PNG data URL no larger than 107 MiB.');
   }
   return image;
 }
@@ -56,7 +56,7 @@ export function createVisionSnapshot({
   const addImage = image => {
     totalImageLength += image.dataUrl.length;
     if (totalImageLength > MAX_TOTAL_IMAGE_LENGTH) {
-      throw new RangeError('Vision image payload exceeds the 683 MiB aggregate limit.');
+      throw new RangeError('Vision image payload exceeds the 427 MiB aggregate limit.');
     }
     images.push(image);
   };
