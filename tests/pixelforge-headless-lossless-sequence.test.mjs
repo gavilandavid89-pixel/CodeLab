@@ -89,3 +89,25 @@ test('animation vision snapshots reject malformed PNG data URLs and invalid play
     animation: { loop: 'yes', frames: [{ index: 0, durationMs: 100, image }] },
   }), /boolean/);
 });
+
+
+test('animation vision accepts up to 120 frames and splits provider requests into safe windows', () => {
+  const image = 'data:image/png;base64,iVBORw0KGgoAAAA';
+  const frames = Array.from({ length: 120 }, (_, index) => ({
+    index, id: 'frame-' + index, durationMs: 40, image,
+  }));
+  const snapshot = createVisionSnapshot({
+    mode: 'animation',
+    project: { name: '120-frame-quality-check' },
+    animation: { fps: 25, loop: true, frames },
+  });
+  const batches = toProviderImageBatches(snapshot);
+  assert.deepEqual(batches.map(batch => batch.length), [24, 24, 24, 24, 24]);
+  assert.equal(batches.flat().length, 120);
+  assert.equal(toProviderImageParts(snapshot, { start: 96, count: 24 }).length, 24);
+  assert.throws(() => toProviderImageParts(snapshot, { start: 120, count: 24 }), /valid start index/);
+  assert.throws(() => createVisionSnapshot({
+    mode: 'animation',
+    animation: { frames: Array.from({ length: 121 }, (_, index) => ({ index, durationMs: 40, image })) },
+  }), /between 1 and 120/);
+});
