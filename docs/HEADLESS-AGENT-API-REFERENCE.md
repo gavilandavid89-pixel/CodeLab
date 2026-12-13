@@ -503,3 +503,34 @@ Documentos relacionados:
 - [Catálogo de comandos PixelForge](CODELAB-PIXELFORGE-COMMAND-CATALOG.md)
 
 **Regla de mantenimiento:** cada cambio a `HEADLESS_CAPABILITIES`, a los dispatchers o a sus validadores debe actualizar este documento y la referencia completa, y añadir/ajustar pruebas de contrato. Si una función se elimina o cambia de firma, no conservarla aquí como capacidad vigente.
+
+
+## 8.1 Exportación visual lossless de secuencias de animación
+
+El runtime incorpora la acción de solo lectura `animation.sequence.export`. Devuelve los compuestos RGBA de los frames reales del timeline en orden, junto con sus IDs, nombres, duraciones y configuración de reproducción. No cambia el frame activo, no modifica el proyecto y no crea una propuesta.
+
+```js
+const result = runtime.execute({
+  name: 'animation.sequence.export',
+  startIndex: 0, // opcional; inclusivo
+  endIndex: 23,  // opcional; inclusivo
+});
+
+if (!result.ok) throw new Error(result.error.message);
+const sequence = result.result;
+// sequence.frames: [{ index, id, name, durationMs, width, height, format, pixels }]
+// sequence.playbackSpeed, sequence.fps, sequence.loop
+// sequence.integrity: ordered, completeRange, noFramesDropped
+```
+
+Contrato:
+
+- Formato: `pixelforge-lossless-frame-sequence/v1`.
+- Cada imagen es `rgba-base64`, compuesta con las capas visibles y opacidades del documento sandbox.
+- El rango es inclusivo y se conserva el orden de índices; se puede dividir en lotes mediante `startIndex`/`endIndex`.
+- El presupuesto máximo por solicitud es 64 MiB de píxeles RGBA sin comprimir.
+- Duración lógica de cada frame: `durationMs / playbackSpeed`.
+- La exportación no usa reloj, DOM, Chromium ni servidor externo. El host del agente convierte/visualiza las imágenes y controla el botón Play/Pause del observador.
+- Para inspección sin pérdidas, el host debe esperar a que cada captura quede confirmada antes de avanzar. Si captura/análisis no alcanza el ritmo lógico, debe mantener el frame actual; nunca descartar frames para intentar conservar tiempo real.
+- Esta acción entrega los píxeles del compuesto de PixelForge, no una captura de la interfaz DOM ni de overlays del editor. La observación de la UI real sigue siendo responsabilidad del host de navegador.
+
