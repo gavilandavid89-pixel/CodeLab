@@ -727,7 +727,7 @@ La respuesta incluye cada PNG, índice, duración, indicador `complete`, velocid
 
 ### Visión de secuencias
 
-`createVisionSnapshot({ mode: 'animation', animation })` admite hasta 120 PNGs de fotogramas en una secuencia sin reservar imágenes para la UI o una imagen fija del artwork. Cada entrada conserva índice, duración y nombre; `toProviderImageParts(snapshot)` produce las imágenes ordenadas para el módulo de visión. Es el modo recomendado para revisar los lotes capturados por `animation_observer_playback`.
+`createVisionSnapshot({ mode: 'animation', animation })` admite hasta 120 PNGs de fotogramas en una secuencia sin reservar imágenes para la UI o una imagen fija del artwork. Cada entrada conserva índice, duración y nombre; `toProviderImageBatches(snapshot)` divide la secuencia en ventanas ordenadas de hasta 24 imágenes y 48 MiB por llamada al proveedor; `toProviderImageParts(snapshot, { start, count })` permite seleccionar una ventana explícita. Es el modo recomendado para revisar los lotes capturados por `animation_observer_playback`.
 
 
 ## Visual Observer local: tolerancia a fallos
