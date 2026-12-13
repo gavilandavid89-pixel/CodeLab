@@ -700,3 +700,26 @@ La acción `animation.sequence.export` permite obtener una secuencia completa y 
 El rango solicitado es inclusivo. El agente puede exportar lotes consecutivos si el presupuesto de 64 MiB RGBA sin comprimir impide solicitar todo el timeline de una vez. La acción es de solo lectura: no cambia el frame activo, el timeline, el historial ni el estado de propuesta.
 
 **Importante:** esta capacidad entrega el compuesto raster del proyecto, no una captura de la interfaz del editor. La captura de la UI real continúa en el host de navegador. Para reproducir sin saltos, el host debe usar `durationMs / playbackSpeed` como duración lógica y aplicar backpressure: no avanzar hasta confirmar la captura del frame actual. Si el host no puede mantener el ritmo, ralentiza la reproducción de inspección en vez de omitir fotogramas.
+
+
+## 8.3 Host local Visual Observer (Play/Pause y captura secuencial)
+
+El host `native-headless-browser.mjs` incorpora la acción `animation_observer_playback`. Es una herramienta local del entorno del agente: crea un panel superpuesto en el Chromium headless ya utilizado por el agente, con botones **Play** y **Pause**, un canvas de vista previa y progreso. No crea un servidor, no envía frames a Render y no modifica el Play normal del editor ni Video Composer.
+
+Ejemplo de acción del host (después de `animation.sequence.export`):
+
+```js
+{
+  type: 'animation_observer_playback',
+  frames: sequence.result.frames.slice(0, 24),
+  playback_speed: sequence.result.playbackSpeed,
+  start_index: 0,
+  auto_play: true
+}
+```
+
+El host valida índices consecutivos, dimensiones, tamaño RGBA y duración. Cada frame se dibuja en el canvas, espera el pintado, se captura como PNG y solo entonces continúa al siguiente. La duración lógica es `durationMs / playback_speed`; el coste de captura se añade a la espera del frame actual (backpressure), por lo que la inspección puede ralentizarse, pero no omite fotogramas. La acción admite lotes consecutivos de hasta 24 imágenes y 64 MiB RGBA sin comprimir; el agente debe procesar los lotes en orden.
+
+La respuesta incluye cada PNG, índice, duración, indicador `complete`, velocidad y tiempo de pared observado. Si se pausa, `complete` es falso y solo se devuelven los frames efectivamente capturados.
+
+**Alcance visual:** el canvas reproduce el compuesto RGBA que exporta Headless. Permite que el agente vea la secuencia del proyecto y sus transiciones, pero no captura overlays, paneles ni efectos exclusivos del DOM del editor. Es deliberadamente una vista de inspección del arte del proyecto, no una grabación de pantalla ni un reemplazo del reproductor del usuario.
