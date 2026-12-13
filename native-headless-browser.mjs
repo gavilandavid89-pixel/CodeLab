@@ -185,18 +185,35 @@ async function executeAction(page, action, index) {
         document.body.append(root);
         const ctx = canvas.getContext('2d', { alpha: true });
         let playing = false;
-        let pauseRequested = false;
-        play.addEventListener('click', () => { playing = true; pauseRequested = false; status.textContent = 'Playing'; });
-        pause.addEventListener('click', () => { pauseRequested = true; playing = false; status.textContent = 'Paused'; });
+        let stopped = false;
+        play.addEventListener('click', () => {
+          if (stopped) return;
+          playing = true;
+          status.textContent = 'Playing';
+        });
+        pause.addEventListener('click', () => {
+          playing = false;
+          status.textContent = 'Paused · current frame held';
+        });
         const waitPaint = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+        const waitWhilePlaying = async durationMs => {
+          let remaining = durationMs;
+          while (remaining > 0 && !stopped) {
+            while (!playing && !stopped) await wait(16);
+            if (stopped) break;
+            const slice = Math.min(16, remaining);
+            const started = performance.now();
+            await wait(slice);
+            if (playing) remaining -= Math.max(1, performance.now() - started);
+          }
+        };
         const captured = [];
         const startedAt = performance.now();
-        let extendedPlaybackMs = 0;
         for (let offset = 0; offset < frames.length; offset++) {
           if (!playing && autoPlay && offset === 0) play.click();
-          while (!playing && !pauseRequested) await wait(16);
-          if (pauseRequested) break;
+          while (!playing && !stopped) await wait(16);
+          if (stopped) break;
           const frame = frames[offset];
           const binary = atob(frame.pixels);
           const rgba = new Uint8ClampedArray(binary.length);
@@ -209,21 +226,21 @@ async function executeAction(page, action, index) {
           const image = canvas.toDataURL('image/png');
           if (image.length > 8 * 1024 * 1024) throw new Error('Captured frame PNG exceeds the 8 MiB image limit.');
           captured.push({ index: frame.index, durationMs: frame.durationMs, image });
-          const logicalMs = frame.durationMs / playbackSpeed;
-          const captureStarted = performance.now();
-          await wait(logicalMs);
-          extendedPlaybackMs += Math.max(0, performance.now() - captureStarted - logicalMs);
-          if (pauseRequested) break;
+          await waitWhilePlaying(frame.durationMs / playbackSpeed);
         }
         playing = false;
-        status.textContent = pauseRequested ? 'Paused · batch incomplete' : 'Captured ' + captured.length + ' / ' + frames.length;
-        play.textContent = '▶ Play again';
+        stopped = true;
+        const complete = captured.length === frames.length;
+        status.textContent = complete ? 'Captured ' + captured.length + ' / ' + frames.length : 'Paused · batch incomplete';
+        play.disabled = true;
+        pause.disabled = true;
+        play.textContent = complete ? '✓ Captured' : 'Capture paused';
         return {
           captured,
-          complete: captured.length === frames.length,
+          complete,
           playbackSpeed,
           elapsedWallMs: performance.now() - startedAt,
-          timing: 'Each frame is captured before advancing; capture overhead extends the hold rather than dropping a frame.'
+          timing: 'Each frame is captured before advancing; pause holds the current frame and capture overhead extends the hold rather than dropping a frame.'
         };
       }, { frames, playbackSpeed, autoPlay: action.auto_play !== false });
       return {
