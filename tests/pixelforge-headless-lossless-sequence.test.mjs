@@ -75,7 +75,7 @@ test('animation vision snapshots preserve frame identity and reject gaps or dupl
 });
 
 test('animation vision snapshots reject malformed PNG data URLs and invalid playback metadata', () => {
-  const image = 'data:image/png;base64,AAAA';
+  const image = 'data:image/png;base64,iVBORw0KGgoAAAA';
   assert.throws(() => createVisionSnapshot({
     mode: 'animation',
     animation: { frames: [{ index: 0, durationMs: 100, image: 'data:image/png;base64,====' }] },
