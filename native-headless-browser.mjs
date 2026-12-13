@@ -118,7 +118,7 @@ async function executeAction(page, action, index) {
           (action.start_index !== undefined && action.start_index !== firstIndex)) {
         throw new Error('Animation observer start_index must match the first non-negative frame index.');
       }
-      const maxRawBytes = 256 * 1024 * 1024;
+      const maxRawBytes = 512 * 1024 * 1024;
       let rawBytes = 0;
       let previousIndex = firstIndex - 1;
       const seenIds = new Set();
@@ -150,7 +150,7 @@ async function executeAction(page, action, index) {
           throw new Error('Animation observer frame ' + frame.index + ' has an invalid RGBA byte length or Base64 encoding.');
         }
         rawBytes += bytes.length;
-        if (rawBytes > maxRawBytes) throw new Error('Animation observer batch exceeds the 256 MiB raw RGBA limit.');
+        if (rawBytes > maxRawBytes) throw new Error('Animation observer batch exceeds the 512 MiB raw RGBA limit.');
         if (!Number.isFinite(frame.durationMs) || frame.durationMs < 1 || frame.durationMs > 60000) {
           throw new Error('Animation observer frame durations must be from 1 to 60000 ms.');
         }
@@ -213,7 +213,7 @@ async function executeAction(page, action, index) {
         let stopReason = null;
         const captured = [];
         let capturedPngBytes = 0;
-        const MAX_PNG_BYTES = 192 * 1024 * 1024;
+        const MAX_PNG_BYTES = 512 * 1024 * 1024;
         let capturedDataUrlChars = 0;
         const startedAt = performance.now();
         const deadline = startedAt + timeoutMs;
@@ -282,15 +282,15 @@ async function executeAction(page, action, index) {
               await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
               const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
               if (!blob || blob.type !== 'image/png') throw new Error('Canvas PNG encoding failed.');
-              if (blob.size > 16 * 1024 * 1024 || capturedPngBytes + blob.size > MAX_PNG_BYTES) {
-                throw new Error('PNG capture exceeds the per-frame 16 MiB or batch 192 MiB artifact budget.');
+              if (blob.size > 64 * 1024 * 1024 || capturedPngBytes + blob.size > MAX_PNG_BYTES) {
+                throw new Error('PNG capture exceeds the per-frame 64 MiB or batch 512 MiB artifact budget.');
               }
               const image = await blobToDataUrl(blob);
               if (typeof image !== 'string' || !image.startsWith('data:image/png;base64,iVBORw0KGgo')) {
                 throw new Error('PNG data URL conversion returned an invalid PNG signature.');
               }
-              if (image.length > 22 * 1024 * 1024 || capturedDataUrlChars + image.length > 256 * 1024 * 1024) {
-                throw new Error('PNG data URL exceeds the 22 MiB per-frame or 256 MiB batch transport budget.');
+              if (image.length > 86 * 1024 * 1024 || capturedDataUrlChars + image.length > 683 * 1024 * 1024) {
+                throw new Error('PNG data URL exceeds the 86 MiB per-frame or 683 MiB batch transport budget.');
               }
               capturedPngBytes += blob.size;
               capturedDataUrlChars += image.length;
