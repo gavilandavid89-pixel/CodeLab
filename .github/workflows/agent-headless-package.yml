@@ -48,20 +48,23 @@ jobs:
           cd "$OUT"
           npm test
 
-          printf '%s\n' \
-            "repository=$GITHUB_REPOSITORY" \
-            "commit=$GITHUB_SHA" \
-            "ref=$GITHUB_REF_NAME" \
-            "headless_source=public/pixelforge/src" \
-            "native_package_builder=pixelforge-codelab-package.mjs" \
-            "node_version=$(node --version)" \
-            "platform=$(uname -s)-$(uname -m)" \
-            "playwright_core=$(node -p "require('./node_modules/playwright-core/package.json').version")" \
-            "chromium_package=$(node -p "require('./node_modules/@sparticuz/chromium/package.json').version")" \
-            "dependencies_vendored=true" \
-            "network_required_at_runtime=false" \
-            "packaged_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            > "$OUT/MANIFEST.txt"
+          PLAYWRIGHT_VERSION=$(node -p 'require("./node_modules/playwright-core/package.json").version')
+          CHROMIUM_VERSION=$(node -p 'require("./node_modules/@sparticuz/chromium/package.json").version')
+          {
+            printf '%s\n' \
+              "repository=$GITHUB_REPOSITORY" \
+              "commit=$GITHUB_SHA" \
+              "ref=$GITHUB_REF_NAME" \
+              "headless_source=public/pixelforge/src" \
+              "native_package_builder=pixelforge-codelab-package.mjs" \
+              "node_version=$(node --version)" \
+              "platform=$(uname -s)-$(uname -m)" \
+              "playwright_core=$PLAYWRIGHT_VERSION" \
+              "chromium_package=$CHROMIUM_VERSION" \
+              "dependencies_vendored=true" \
+              "network_required_at_runtime=false" \
+              "packaged_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } > "$OUT/MANIFEST.txt"
 
           tar -C "$RUNNER_TEMP" -czf "$RUNNER_TEMP/agent-headless-$GITHUB_SHA.tar.gz" agent-headless
           sha256sum "$RUNNER_TEMP/agent-headless-$GITHUB_SHA.tar.gz" > "$RUNNER_TEMP/agent-headless-$GITHUB_SHA.tar.gz.sha256"
