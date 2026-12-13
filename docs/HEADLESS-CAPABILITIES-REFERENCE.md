@@ -728,3 +728,10 @@ La respuesta incluye cada PNG, índice, duración, indicador `complete`, velocid
 ### Visión de secuencias
 
 `createVisionSnapshot({ mode: 'animation', animation })` admite hasta 24 PNGs de fotogramas en un lote sin reservar imágenes para la UI o una imagen fija del artwork. Cada entrada conserva índice, duración y nombre; `toProviderImageParts(snapshot)` produce las imágenes ordenadas para el módulo de visión. Es el modo recomendado para revisar los lotes capturados por `animation_observer_playback`.
+
+
+## Visual Observer local: tolerancia a fallos
+
+El host del agente captura lotes de hasta 24 frames ordenados. Antes de abrir Chromium valida continuidad de índices, IDs únicos, dimensiones, duración, Base64 RGBA canónico y el límite de 64 MiB RGBA. La interfaz local ofrece Play, Pause y Stop; un timeout evita esperas indefinidas (5 minutos por defecto, 10 segundos–30 minutos configurable). Cada frame se convierte a PNG antes de avanzar; se limita a 8 MiB por PNG y 48 MiB de URLs de imagen por lote.
+
+Un fallo de canvas/PNG/FileReader, Stop o timeout produce un lote incompleto con los frames capturados y un motivo de parada; la ejecución se marca como no aprobada. Si el propio proceso Chromium desaparece, puede no haber respuesta parcial: repetir el lote entero. El evaluador de visión vuelve a comprobar firma PNG, continuidad, IDs y presupuesto total (24 imágenes/48 MiB). Nunca declarar revisado un rango si faltan índices o complete no es true. No combinar reintentos con duplicados.
