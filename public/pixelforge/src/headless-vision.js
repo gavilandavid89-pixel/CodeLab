@@ -3,12 +3,27 @@ const MAX_PROVIDER_BATCH_IMAGES = 24;
 const MAX_IMAGE_LENGTH = 86 * 1024 * 1024;
 const MAX_TOTAL_IMAGE_LENGTH = 683 * 1024 * 1024;
 const MAX_PROVIDER_BATCH_BYTES = 128 * 1024 * 1024;
-const PNG_DATA_URL = /^data:image\/png;base64,iVBORw0KGgo(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+const PNG_DATA_URL_PREFIX = 'data:image/png;base64,';
+const BASE64_CHUNK_SIZE = 64 * 1024;
 const MODES = new Set(['interface', 'artwork', 'combined', 'animation']);
 
+function isCanonicalBase64Payload(payload) {
+  if (!payload || payload.length % 4 !== 0) return false;
+  const paddingAt = payload.indexOf('=');
+  const bodyEnd = paddingAt < 0 ? payload.length : paddingAt;
+  if (paddingAt >= 0 && !/^={1,2}$/.test(payload.slice(paddingAt))) return false;
+  for (let offset = 0; offset < bodyEnd; offset += BASE64_CHUNK_SIZE) {
+    const chunk = payload.slice(offset, Math.min(bodyEnd, offset + BASE64_CHUNK_SIZE));
+    if (!/^[A-Za-z0-9+/]+$/.test(chunk)) return false;
+  }
+  return true;
+}
+
 function validateImage(image, label) {
-  if (typeof image !== 'string' || !PNG_DATA_URL.test(image) || image.length > MAX_IMAGE_LENGTH) {
-    throw new TypeError(label + ' must be a PNG data URL no larger than 86 MiB.');
+  if (typeof image !== 'string' || image.length > MAX_IMAGE_LENGTH ||
+      !image.startsWith(PNG_DATA_URL_PREFIX + 'iVBORw0KGgo') ||
+      !isCanonicalBase64Payload(image.slice(PNG_DATA_URL_PREFIX.length))) {
+    throw new TypeError(label + ' must be a valid PNG data URL no larger than 86 MiB.');
   }
   return image;
 }
