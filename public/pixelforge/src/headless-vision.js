@@ -118,6 +118,9 @@ export function toProviderImageParts(snapshot, options = {}) {
   if (!snapshot || !Array.isArray(snapshot.images) || snapshot.images.length < 1 || snapshot.images.length > MAX_IMAGES) {
     throw new TypeError('Expected a vision snapshot containing 1–120 images.');
   }
+  if (snapshot.images.length > MAX_PROVIDER_BATCH_IMAGES && options.start === undefined && options.count === undefined) {
+    throw new RangeError('This sequence needs provider batching; use toProviderImageBatches(snapshot) to avoid silently omitting frames.');
+  }
   const start = Number.isInteger(options.start) ? options.start : 0;
   const count = Number.isInteger(options.count) ? options.count : MAX_PROVIDER_BATCH_IMAGES;
   if (start < 0 || count < 1 || count > MAX_PROVIDER_BATCH_IMAGES || start >= snapshot.images.length) {
