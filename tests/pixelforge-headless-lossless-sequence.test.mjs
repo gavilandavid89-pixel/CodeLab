@@ -74,6 +74,18 @@ test('animation vision snapshots preserve frame identity and reject gaps or dupl
   }), /unique/);
 });
 
+test('high-quality animation vision accepts PNG payloads above the former 16 MiB capture ceiling', () => {
+  // 23 MiB of valid Base64 image data exceeds the old 22 MiB data-URL ceiling.
+  const payload = 'A'.repeat(23 * 1024 * 1024 + 1);
+  const image = 'data:image/png;base64,iVBORw0KGgo' + payload;
+  const snapshot = createVisionSnapshot({
+    mode: 'animation',
+    animation: { frames: [{ index: 0, durationMs: 100, image }] },
+  });
+  assert.equal(snapshot.images[0].dataUrl.length, image.length);
+  assert.equal(toProviderImageParts(snapshot).length, 1);
+});
+
 test('animation vision snapshots reject malformed PNG data URLs and invalid playback metadata', () => {
   const image = 'data:image/png;base64,iVBORw0KGgoAAAA';
   assert.throws(() => createVisionSnapshot({
