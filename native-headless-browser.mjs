@@ -523,6 +523,7 @@ export async function executeCodeLabBrowserActions(options = {}) {
       };
     }
 
+    const incompleteObserverActions = trace.filter(entry => entry.type === 'animation_observer_playback' && entry.complete !== true);
     const expectedSandboxPageErrors = pageErrors.filter(message =>
       /Failed to read the 'localStorage' property from 'Window': The document is sandboxed and lacks the 'allow-same-origin' flag\./.test(message)
     );
@@ -544,7 +545,8 @@ export async function executeCodeLabBrowserActions(options = {}) {
       consoleErrors: unexpectedConsoleErrors,
       expectedPageErrors: expectedSandboxPageErrors,
       expectedConsoleErrors: expectedSandboxConsoleErrors,
-      passed: unexpectedPageErrors.length === 0 && unexpectedConsoleErrors.length === 0
+      passed: unexpectedPageErrors.length === 0 && unexpectedConsoleErrors.length === 0 && incompleteObserverActions.length === 0,
+      incompleteObserverActions
     };
   } finally {
     if (context) await context.close().catch(() => {});
