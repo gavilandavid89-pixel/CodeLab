@@ -569,3 +569,27 @@ if (!batch.complete) throw new Error('La inspección se pausó antes de capturar
 ```
 
 El host crea un panel local con Play/Pause, canvas y progreso. No abre un proveedor externo ni requiere Render. Cada frame se dibuja y captura antes de avanzar; la duración lógica se calcula como `durationMs / playback_speed`. La captura puede extender el tiempo de pared del frame, pero nunca se descarta un fotograma para mantener una tasa artificial. Procesar los lotes en orden y pasar sus PNGs al módulo de visión del agente. Este panel observa el arte compuesto del Headless; no pretende capturar overlays exclusivos de la UI DOM de PixelForge.
+
+
+Después de capturar un lote, convertirlo en un paquete de visión modo `animation` para que el agente reciba los 24 PNGs como una secuencia, no como una única imagen compuesta:
+
+```js
+import { createVisionSnapshot, toProviderImageParts } from './public/pixelforge/src/headless-vision.js';
+
+const snapshot = createVisionSnapshot({
+  mode: 'animation',
+  project: { name: exported.result.name || 'PixelForge animation' },
+  animation: {
+    fps: exported.result.fps,
+    loop: exported.result.loop,
+    frames: batch.frames.map(frame => ({
+      index: frame.index,
+      durationMs: frame.durationMs,
+      image: frame.artifact.dataUrl,
+    })),
+  },
+});
+const imageParts = toProviderImageParts(snapshot);
+```
+
+`imageParts` conserva el orden de las imágenes. Inspeccionar todos los lotes en secuencia y registrar el rango cubierto; el modo `animation` no incluye captura de UI ni artwork adicional.
