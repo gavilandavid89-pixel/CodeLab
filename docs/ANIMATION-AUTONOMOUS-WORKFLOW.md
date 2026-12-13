@@ -403,7 +403,7 @@ El inbox resuelve el transporte/importación del proyecto; no cambia la función
 
 Antes de aceptar una animación editada por el agente, ejecutar la inspección visual local del Headless:
 
-1. Ejecutar `animation.sequence.export` sobre el rango completo. Si el presupuesto de 512 MiB RGBA no permite exportarlo de una vez, dividirlo en rangos inclusivos consecutivos.
+1. Ejecutar `animation.sequence.export` sobre el rango completo. Si el presupuesto de 256 MiB RGBA no permite exportarlo de una vez, dividirlo en rangos inclusivos consecutivos.
 2. Enviar cada lote de hasta 120 frames al host local `native-headless-browser.mjs` mediante `animation_observer_playback`.
 3. Usar Play para reproducir la secuencia con `durationMs / playbackSpeed`; Pause mantiene el frame actual. El host captura cada frame antes de avanzar y no descarta fotogramas para cumplir el reloj.
 4. Entregar al módulo de visión las imágenes PNG devueltas en el orden original y revisar las transiciones consecutivas entre lotes, sin confundir un lote con el timeline completo.
@@ -416,8 +416,8 @@ Esta inspección corre en el entorno del agente, sobre el compuesto RGBA del pro
 
 ## 10. Resiliencia de la inspección visual (contrato obligatorio)
 
-- **Validación previa:** aceptar solo lotes de 1–120 frames consecutivos, índices no negativos, start_index coincidente, IDs no duplicados, dimensiones enteras de 1–4096, RGBA Base64 canónico cuyo tamaño coincida exactamente con width × height × 4, duración de 1–60.000 ms y un máximo de 512 MiB RGBA por lote.
-- **Presupuesto de salida:** cada PNG capturado puede ocupar hasta 64 MiB; el lote conserva un máximo de 512 MiB de PNG y 683 MiB de URLs de imagen para el módulo de visión. Si se supera, detener el lote y devolver el índice que falló.
+- **Validación previa:** aceptar solo lotes de 1–120 frames consecutivos, índices no negativos, start_index coincidente, IDs no duplicados, dimensiones enteras de 1–4096, RGBA Base64 canónico cuyo tamaño coincida exactamente con width × height × 4, duración de 1–60.000 ms y un máximo de 256 MiB RGBA por lote.
+- **Presupuesto de salida:** cada PNG capturado puede ocupar hasta 80 MiB; el lote conserva un máximo de 320 MiB de PNG y 427 MiB de URLs de imagen para el módulo de visión. Si se supera, detener el lote y devolver el índice que falló.
 - **Controles:** Play reanuda; Pause congela el frame y conserva el tiempo restante; Stop termina la observación y devuelve el lote parcial. Sin interacción, el observador expira a los 5 minutos por defecto. observer_timeout_ms permite 10 segundos–30 minutos.
 - **Errores:** fallos de canvas, codificación PNG, FileReader o timeout devuelven complete: false, error/stopReason, failedAtIndex cuando exista y todos los frames que sí quedaron capturados. Si el navegador o la página desaparecen antes de que Playwright pueda devolver el resultado, la acción puede fallar sin paquete parcial; el agente debe repetir ese lote completo.
 - **Criterio de aceptación:** solo marcar un lote como inspeccionado cuando complete === true, captured === expectedCount y los índices recibidos coincidan exactamente con el rango solicitado. Un lote parcial nunca se entrega al evaluador como secuencia completa.
