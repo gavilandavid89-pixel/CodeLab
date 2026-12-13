@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHeadlessRuntime } from '../public/pixelforge/src/headless.js';
-import { createVisionSnapshot, toProviderImageParts } from '../public/pixelforge/src/headless-vision.js';
+import { createVisionSnapshot, toProviderImageParts, toProviderImageBatches } from '../public/pixelforge/src/headless-vision.js';
 
 test('lossless animation sequence exports every composite frame in order with timeline timing', () => {
   const runtime = createHeadlessRuntime({ width: 12, height: 10, name: 'lossless-sequence' });
