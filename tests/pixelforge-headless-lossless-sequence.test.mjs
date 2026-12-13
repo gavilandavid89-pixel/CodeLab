@@ -41,7 +41,7 @@ test('lossless animation sequence supports inclusive batches and rejects invalid
 
 
 test('animation vision snapshots preserve frame identity and reject gaps or duplicates', () => {
-  const image = 'data:image/png;base64,iVBORw0KGgoAAAA';
+  const image = 'data:image/png;base64,iVBORw0KGgoAAAAA';
   const snapshot = createVisionSnapshot({
     mode: 'animation',
     project: { name: 'vision-test' },
@@ -87,7 +87,7 @@ test('high-quality animation vision accepts PNG payloads above the former 16 MiB
 });
 
 test('animation vision snapshots reject malformed PNG data URLs and invalid playback metadata', () => {
-  const image = 'data:image/png;base64,iVBORw0KGgoAAAA';
+  const image = 'data:image/png;base64,iVBORw0KGgoAAAAA';
   assert.throws(() => createVisionSnapshot({
     mode: 'animation',
     animation: { frames: [{ index: 0, durationMs: 100, image: 'data:image/png;base64,====' }] },
@@ -104,7 +104,7 @@ test('animation vision snapshots reject malformed PNG data URLs and invalid play
 
 
 test('animation vision accepts up to 120 frames and splits provider requests into safe windows', () => {
-  const image = 'data:image/png;base64,iVBORw0KGgoAAAA';
+  const image = 'data:image/png;base64,iVBORw0KGgoAAAAA';
   const frames = Array.from({ length: 120 }, (_, index) => ({
     index, id: 'frame-' + index, durationMs: 40, image,
   }));
