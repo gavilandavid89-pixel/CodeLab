@@ -319,6 +319,7 @@ async function executeAction(page, action, index) {
         setStatus(complete ? 'Captured ' + captured.length + ' / ' + frames.length :
           'Incomplete · ' + captured.length + ' / ' + frames.length + (stopReason ? ' · ' + stopReason : ''));
         for (const button of [play, pause, stop]) button.disabled = true;
+        root.remove();
         play.textContent = complete ? '✓ Captured' : 'Capture ended';
         return {
           captured, complete, error, failedAtIndex, stopReason,
