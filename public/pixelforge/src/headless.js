@@ -617,10 +617,6 @@ export class HeadlessEditorRuntime {
         const width = this.#workspace.sandbox.width;
         const height = this.#workspace.sandbox.height;
         const bytesPerFrame = width * height * 4;
-        const totalRawBytes = bytesPerFrame * frameCount;
-        if (totalRawBytes > HEADLESS_CAPABILITIES.maxRawAnimationBytes) {
-          throw new RangeError('Animation sequence exceeds the 256 MiB raw-frame budget; export it in smaller ranges.');
-        }
         const startIndex = action.startIndex ?? 0;
         const endIndex = action.endIndex ?? frameCount - 1;
         if (!Number.isInteger(startIndex) || !Number.isInteger(endIndex) ||
