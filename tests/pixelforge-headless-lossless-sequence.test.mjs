@@ -41,7 +41,7 @@ test('lossless animation sequence supports inclusive batches and rejects invalid
 
 
 test('animation vision snapshots preserve frame identity and reject gaps or duplicates', () => {
-  const image = 'data:image/png;base64,AAAA';
+  const image = 'data:image/png;base64,iVBORw0KGgoAAAA';
   const snapshot = createVisionSnapshot({
     mode: 'animation',
     project: { name: 'vision-test' },
