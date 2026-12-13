@@ -6,6 +6,17 @@ const MAX_TEXT_BYTES = 64 * 1024;
 const MAX_WAIT_MS = 30000;
 const MAX_SCROLL = 5000;
 
+function isCanonicalBase64(value) {
+  if (!value || value.length % 4 !== 0) return false;
+  const paddingAt = value.indexOf('=');
+  const bodyEnd = paddingAt < 0 ? value.length : paddingAt;
+  if (paddingAt >= 0 && !/^={1,2}$/.test(value.slice(paddingAt))) return false;
+  for (let offset = 0; offset < bodyEnd; offset += 64 * 1024) {
+    if (!/^[A-Za-z0-9+/]+$/.test(value.slice(offset, Math.min(bodyEnd, offset + 64 * 1024)))) return false;
+  }
+  return true;
+}
+
 function assertActions(actions) {
   if (!Array.isArray(actions) || actions.length < 1 || actions.length > MAX_ACTIONS) {
     throw new Error('Browser UI execution requires 1–100 explicit actions.');
@@ -141,7 +152,7 @@ async function executeAction(page, action, index) {
           throw new Error('Animation observer frame dimensions are invalid.');
         }
         if (typeof frame.pixels !== 'string' || frame.pixels.length > 90 * 1024 * 1024 ||
-            !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(frame.pixels)) {
+            !isCanonicalBase64(frame.pixels)) {
           throw new Error('Animation observer frame pixels must be canonical RGBA Base64.');
         }
         const expectedBytes = frame.width * frame.height * 4;
