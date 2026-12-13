@@ -8,7 +8,7 @@ const MODES = new Set(['interface', 'artwork', 'combined', 'animation']);
 
 function validateImage(image, label) {
   if (typeof image !== 'string' || !PNG_DATA_URL.test(image) || image.length > MAX_IMAGE_LENGTH) {
-    throw new TypeError(label + ' must be a PNG data URL no larger than 8 MiB.');
+    throw new TypeError(label + ' must be a PNG data URL no larger than 22 MiB.');
   }
   return image;
 }
@@ -41,7 +41,7 @@ export function createVisionSnapshot({
   const addImage = image => {
     totalImageLength += image.dataUrl.length;
     if (totalImageLength > MAX_TOTAL_IMAGE_LENGTH) {
-      throw new RangeError('Vision image payload exceeds the 48 MiB aggregate limit.');
+      throw new RangeError('Vision image payload exceeds the 256 MiB aggregate limit.');
     }
     images.push(image);
   };
