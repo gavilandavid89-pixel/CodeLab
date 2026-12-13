@@ -691,3 +691,12 @@ Los valores de propiedad raster son:
 Una operación de dibujo solo puede escribir píxeles sin propietario o del mismo modo. El borrado solo puede borrar píxeles del modo actual. El relleno, gradiente y las transformaciones deben respetar la misma frontera. Cambiar el modo no convierte ni reescribe píxeles ya creados.
 
 **Persistencia de cels:** al sincronizar una operación raster con el fotograma activo, Headless copia también el mapa de propiedad de la capa al metadato del cel (ownershipTiles, con coordenadas tileX/tileY y propietarios codificados en Base64). El modelo de animación PixelForge ya conserva esos mapas por cel; el paquete CodeLab estructurado los incluye en el manifiesto de cada frame y los restaura en la importación. Los formatos de exportación que solo contienen RGBA (por ejemplo, una hoja PNG) no pueden conservar propiedad editable por píxel.
+
+
+## 8.2 Secuencia visual lossless para el agente
+
+La acción `animation.sequence.export` permite obtener una secuencia completa y ordenada de compuestos RGBA desde el sandbox, con la duración individual de cada frame y la velocidad de reproducción del timeline. El resultado incluye `integrity.ordered`, `integrity.completeRange` y `integrity.noFramesDropped`, además de índices explícitos para verificar el lote.
+
+El rango solicitado es inclusivo. El agente puede exportar lotes consecutivos si el presupuesto de 64 MiB RGBA sin comprimir impide solicitar todo el timeline de una vez. La acción es de solo lectura: no cambia el frame activo, el timeline, el historial ni el estado de propuesta.
+
+**Importante:** esta capacidad entrega el compuesto raster del proyecto, no una captura de la interfaz del editor. La captura de la UI real continúa en el host de navegador. Para reproducir sin saltos, el host debe usar `durationMs / playbackSpeed` como duración lógica y aplicar backpressure: no avanzar hasta confirmar la captura del frame actual. Si el host no puede mantener el ritmo, ralentiza la reproducción de inspección en vez de omitir fotogramas.
