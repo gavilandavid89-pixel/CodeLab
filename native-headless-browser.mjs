@@ -208,7 +208,7 @@ async function executeAction(page, action, index) {
         root.append(bar, stage, footer);
         document.body.append(root);
         const ctx = canvas.getContext('2d', { alpha: true });
-        let playing = false;
+        let playing = autoPlay === true;
         let stopped = false;
         let stopReason = null;
         const captured = [];
