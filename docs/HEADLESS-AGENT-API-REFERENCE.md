@@ -584,6 +584,8 @@ const snapshot = createVisionSnapshot({
     loop: exported.result.loop,
     frames: batch.frames.map(frame => ({
       index: frame.index,
+      id: frame.id,
+      name: frame.name,
       durationMs: frame.durationMs,
       image: frame.artifact.dataUrl,
     })),
