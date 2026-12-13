@@ -412,3 +412,15 @@ Antes de aceptar una animación editada por el agente, ejecutar la inspección v
 Esta inspección corre en el entorno del agente, sobre el compuesto RGBA del proyecto. No usa Render ni un proveedor de vídeo externo, y no modifica el Play normal de PixelForge ni Video Composer.
 
 **Límite importante:** Visual Observer permite al agente ver y revisar los fotogramas editables mientras trabaja, pero no sustituye la inspección del WebM final completo descrita más abajo. La exportación final puede introducir diferencias que solo aparecen en el render final.
+
+
+## 10. Resiliencia de la inspección visual (contrato obligatorio)
+
+- **Validación previa:** aceptar solo lotes de 1–24 frames consecutivos, índices no negativos, start_index coincidente, IDs no duplicados, dimensiones enteras de 1–4096, RGBA Base64 canónico cuyo tamaño coincida exactamente con width × height × 4, duración de 1–60.000 ms y un máximo de 64 MiB RGBA por lote.
+- **Presupuesto de salida:** cada PNG capturado no puede superar 8 MiB; el lote conserva un máximo de 48 MiB de URLs de imagen para el módulo de visión. Si se supera, detener el lote y devolver el índice que falló.
+- **Controles:** Play reanuda; Pause congela el frame y conserva el tiempo restante; Stop termina la observación y devuelve el lote parcial. Sin interacción, el observador expira a los 5 minutos por defecto. observer_timeout_ms permite 10 segundos–30 minutos.
+- **Errores:** fallos de canvas, codificación PNG, FileReader o timeout devuelven complete: false, error/stopReason, failedAtIndex cuando exista y todos los frames que sí quedaron capturados. Si el navegador o la página desaparecen antes de que Playwright pueda devolver el resultado, la acción puede fallar sin paquete parcial; el agente debe repetir ese lote completo.
+- **Criterio de aceptación:** solo marcar un lote como inspeccionado cuando complete === true, captured === expectedCount y los índices recibidos coincidan exactamente con el rango solicitado. Un lote parcial nunca se entrega al evaluador como secuencia completa.
+- **Reintentos:** reintentar únicamente el lote fallido, sin concatenar duplicados. Tras reintentar, deduplicar por índice e ID, verificar continuidad y registrar qué rangos fueron inspeccionados. No mutar el documento para arreglar una captura fallida.
+
+La duración del frame es lógica, no tiempo real garantizado: la captura y la revisión pueden alargar el tiempo de pared. El observador prioriza fidelidad y secuencia, no velocidad.
