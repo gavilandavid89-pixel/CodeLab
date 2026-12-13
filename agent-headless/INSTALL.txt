@@ -1,0 +1,15 @@
+CODELAB AGENT HEADLESS — QUICK START
+
+1. Extract the downloaded package.
+2. Enter the agent-headless directory.
+3. Use Node.js 22.17 or newer.
+4. Run:
+   node runner.mjs --file ./your-input.html --screenshot ./output/result.png
+5. Verify the package:
+   npm test
+
+The browser runner uses the Chromium binary shipped inside this package.
+No browser download or npm install is required after extraction.
+Network navigation is disabled unless --allow-network is explicitly supplied.
+
+This is the agent-side local runtime. It is separate from CodeLab Web Headless and Video Composer.
