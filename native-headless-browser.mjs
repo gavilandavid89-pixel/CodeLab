@@ -113,36 +113,58 @@ async function executeAction(page, action, index) {
       if (!Number.isFinite(playbackSpeed) || playbackSpeed <= 0 || playbackSpeed > 16) {
         throw new Error('animation_observer_playback playback_speed must be greater than 0 and no more than 16.');
       }
-      const firstIndex = Number.isInteger(action.start_index) ? action.start_index : frames[0]?.index;
-      let previousIndex = firstIndex - 1;
+      const firstIndex = frames[0]?.index;
+      if (!Number.isInteger(firstIndex) || firstIndex < 0 ||
+          (action.start_index !== undefined && action.start_index !== firstIndex)) {
+        throw new Error('Animation observer start_index must match the first non-negative frame index.');
+      }
+      const maxRawBytes = 64 * 1024 * 1024;
       let rawBytes = 0;
+      let previousIndex = firstIndex - 1;
+      const seenIds = new Set();
       for (const frame of frames) {
-        if (!frame || !Number.isInteger(frame.index) || frame.index !== previousIndex + 1) {
-          throw new Error('Animation observer frames must be consecutive and in ascending index order.');
+        if (!frame || !Number.isInteger(frame.index) || frame.index < 0 || frame.index !== previousIndex + 1) {
+          throw new Error('Animation observer frames must be consecutive, unique and ascending.');
+        }
+        if (frame.id !== undefined && frame.id !== null) {
+          if (typeof frame.id !== 'string' || frame.id.length > 256 || seenIds.has(frame.id)) {
+            throw new Error('Animation observer frame IDs must be unique strings no longer than 256 characters.');
+          }
+          seenIds.add(frame.id);
+        }
+        if (frame.name !== undefined && frame.name !== null &&
+            (typeof frame.name !== 'string' || frame.name.length > 256)) {
+          throw new Error('Animation observer frame names must be strings no longer than 256 characters.');
         }
         if (!Number.isInteger(frame.width) || !Number.isInteger(frame.height) ||
             frame.width < 1 || frame.height < 1 || frame.width > 4096 || frame.height > 4096) {
           throw new Error('Animation observer frame dimensions are invalid.');
         }
-        if (typeof frame.pixels !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(frame.pixels)) {
-          throw new Error('Animation observer frame pixels must be RGBA Base64.');
+        if (typeof frame.pixels !== 'string' || frame.pixels.length > 90 * 1024 * 1024 ||
+            !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(frame.pixels)) {
+          throw new Error('Animation observer frame pixels must be canonical RGBA Base64.');
         }
+        const expectedBytes = frame.width * frame.height * 4;
         const bytes = Buffer.from(frame.pixels, 'base64');
-        if (bytes.length !== frame.width * frame.height * 4) {
-          throw new Error('Animation observer frame ' + frame.index + ' has an invalid RGBA byte length.');
+        if (bytes.length !== expectedBytes || bytes.toString('base64') !== frame.pixels) {
+          throw new Error('Animation observer frame ' + frame.index + ' has an invalid RGBA byte length or Base64 encoding.');
         }
         rawBytes += bytes.length;
-        if (rawBytes > 64 * 1024 * 1024) throw new Error('Animation observer batch exceeds the 64 MiB raw RGBA limit.');
+        if (rawBytes > maxRawBytes) throw new Error('Animation observer batch exceeds the 64 MiB raw RGBA limit.');
         if (!Number.isFinite(frame.durationMs) || frame.durationMs < 1 || frame.durationMs > 60000) {
           throw new Error('Animation observer frame durations must be from 1 to 60000 ms.');
         }
         previousIndex = frame.index;
       }
-      const observation = await page.evaluate(async ({ frames, playbackSpeed, autoPlay }) => {
+      const timeoutMs = Number.isInteger(action.observer_timeout_ms)
+        ? Math.min(30 * 60 * 1000, Math.max(10000, action.observer_timeout_ms))
+        : 5 * 60 * 1000;
+      const observation = await page.evaluate(async ({ frames, playbackSpeed, autoPlay, timeoutMs }) => {
         const existing = document.getElementById('codelab-lossless-visual-observer');
         existing?.remove();
         const root = document.createElement('section');
         root.id = 'codelab-lossless-visual-observer';
+        root.setAttribute('role', 'dialog');
         root.setAttribute('aria-label', 'PixelForge lossless visual observer');
         Object.assign(root.style, {
           position: 'fixed', inset: '12px', zIndex: '2147483647',
@@ -155,101 +177,160 @@ async function executeAction(page, action, index) {
         Object.assign(bar.style, { display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' });
         const heading = document.createElement('strong');
         heading.textContent = 'PixelForge · Visual Observer';
-        const play = document.createElement('button');
-        play.type = 'button'; play.textContent = '▶ Play';
-        const pause = document.createElement('button');
-        pause.type = 'button'; pause.textContent = 'Ⅱ Pause';
+        const makeButton = label => {
+          const button = document.createElement('button');
+          button.type = 'button'; button.textContent = label;
+          Object.assign(button.style, {
+            padding: '8px 14px', borderRadius: '8px', border: '1px solid #778399',
+            background: '#252d3c', color: '#fff', cursor: 'pointer'
+          });
+          return button;
+        };
+        const play = makeButton('▶ Play');
+        const pause = makeButton('Ⅱ Pause');
+        const stop = makeButton('■ Stop');
         const status = document.createElement('span');
         status.textContent = 'Ready';
         const progress = document.createElement('progress');
-        progress.max = frames.length; progress.value = 0;
-        progress.style.flex = '1';
-        for (const button of [play, pause]) Object.assign(button.style, {
-          padding: '8px 14px', borderRadius: '8px', border: '1px solid #778399',
-          background: '#252d3c', color: '#fff', cursor: 'pointer'
-        });
-        bar.append(heading, play, pause, status, progress);
+        progress.max = frames.length; progress.value = 0; progress.style.flex = '1';
+        bar.append(heading, play, pause, stop, status, progress);
         const stage = document.createElement('div');
         Object.assign(stage.style, {
           flex: '1', minHeight: '0', display: 'grid', placeItems: 'center',
           overflow: 'auto', background: 'repeating-conic-gradient(#222 0 25%,#181818 0 50%) 50% / 24px 24px'
         });
         const canvas = document.createElement('canvas');
-        const first = frames[0];
-        canvas.width = first.width; canvas.height = first.height;
+        canvas.width = frames[0].width; canvas.height = frames[0].height;
         Object.assign(canvas.style, { maxWidth: '100%', maxHeight: '100%', width: 'auto', height: 'auto', imageRendering: 'pixelated' });
         stage.append(canvas);
         const footer = document.createElement('div');
-        footer.textContent = 'Captura lossless · frames consecutivos · sin descarte';
+        footer.textContent = 'Captura secuencial · sin descarte · Stop conserva el lote parcial';
         root.append(bar, stage, footer);
         document.body.append(root);
         const ctx = canvas.getContext('2d', { alpha: true });
         let playing = false;
         let stopped = false;
+        let stopReason = null;
+        const captured = [];
+        let capturedPngBytes = 0;
+        const MAX_PNG_BYTES = 48 * 1024 * 1024;
+        const startedAt = performance.now();
+        const deadline = startedAt + timeoutMs;
+        const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+        const setStatus = value => { status.textContent = value; };
         play.addEventListener('click', () => {
           if (stopped) return;
           playing = true;
-          status.textContent = 'Playing';
+          setStatus('Playing');
         });
         pause.addEventListener('click', () => {
+          if (stopped) return;
           playing = false;
-          status.textContent = 'Paused · current frame held';
+          setStatus('Paused · current frame held');
         });
-        const waitPaint = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+        stop.addEventListener('click', () => {
+          stopped = true;
+          stopReason = 'stopped_by_user';
+          playing = false;
+          setStatus('Stopping · preserving captured frames');
+        });
+        const checkDeadline = () => {
+          if (performance.now() >= deadline) {
+            stopped = true;
+            stopReason = 'observer_timeout';
+            playing = false;
+            return false;
+          }
+          return true;
+        };
+        const waitForPlay = async () => {
+          while (!playing && !stopped && checkDeadline()) await wait(50);
+          return playing && !stopped;
+        };
         const waitWhilePlaying = async durationMs => {
           let remaining = durationMs;
-          while (remaining > 0 && !stopped) {
-            while (!playing && !stopped) await wait(16);
-            if (stopped) break;
-            const slice = Math.min(16, remaining);
-            const started = performance.now();
+          while (remaining > 0 && !stopped && checkDeadline()) {
+            if (!await waitForPlay()) break;
+            const slice = Math.min(50, remaining, Math.max(1, deadline - performance.now()));
+            const before = performance.now();
             await wait(slice);
-            if (playing) remaining -= Math.max(1, performance.now() - started);
+            if (playing && !stopped) remaining = Math.max(0, remaining - (performance.now() - before));
           }
         };
-        const captured = [];
-        const startedAt = performance.now();
-        for (let offset = 0; offset < frames.length; offset++) {
-          if (!playing && autoPlay && offset === 0) play.click();
-          while (!playing && !stopped) await wait(16);
-          if (stopped) break;
-          const frame = frames[offset];
-          const binary = atob(frame.pixels);
-          const rgba = new Uint8ClampedArray(binary.length);
-          for (let i = 0; i < binary.length; i++) rgba[i] = binary.charCodeAt(i);
-          canvas.width = frame.width; canvas.height = frame.height;
-          ctx.putImageData(new ImageData(rgba, frame.width, frame.height), 0, 0);
-          status.textContent = 'Frame ' + frame.index + ' / ' + frames[frames.length - 1].index;
-          progress.value = offset + 1;
-          await waitPaint();
-          const image = canvas.toDataURL('image/png');
-          if (image.length > 8 * 1024 * 1024) throw new Error('Captured frame PNG exceeds the 8 MiB image limit.');
-          captured.push({ index: frame.index, id: frame.id || null, name: typeof frame.name === 'string' ? frame.name : null, durationMs: frame.durationMs, image });
-          await waitWhilePlaying(frame.durationMs / playbackSpeed);
+        const blobToDataUrl = blob => new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error('PNG FileReader failed.'));
+          reader.onload = () => resolve(reader.result);
+          reader.readAsDataURL(blob);
+        });
+        let error = null;
+        let failedAtIndex = null;
+        try {
+          if (!ctx) throw new Error('2D canvas context is unavailable.');
+          for (let offset = 0; offset < frames.length; offset++) {
+            if (!await waitForPlay()) break;
+            const frame = frames[offset];
+            try {
+              const binary = atob(frame.pixels);
+              const rgba = new Uint8ClampedArray(binary.length);
+              for (let i = 0; i < binary.length; i++) rgba[i] = binary.charCodeAt(i);
+              canvas.width = frame.width; canvas.height = frame.height;
+              ctx.putImageData(new ImageData(rgba, frame.width, frame.height), 0, 0);
+              setStatus('Frame ' + frame.index + ' / ' + frames[frames.length - 1].index);
+              progress.value = offset + 1;
+              await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+              const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+              if (!blob || blob.type !== 'image/png') throw new Error('Canvas PNG encoding failed.');
+              if (blob.size > 8 * 1024 * 1024 || capturedPngBytes + blob.size > MAX_PNG_BYTES) {
+                throw new Error('PNG capture exceeds the per-frame 8 MiB or batch 48 MiB artifact budget.');
+              }
+              const image = await blobToDataUrl(blob);
+              if (typeof image !== 'string' || !image.startsWith('data:image/png;base64,')) {
+                throw new Error('PNG data URL conversion returned an invalid result.');
+              }
+              capturedPngBytes += blob.size;
+              captured.push({
+                index: frame.index, id: frame.id || null,
+                name: typeof frame.name === 'string' ? frame.name : null,
+                durationMs: frame.durationMs, image, pngBytes: blob.size
+              });
+            } catch (frameError) {
+              error = String(frameError?.message || frameError).slice(0, 500);
+              failedAtIndex = frame.index;
+              stopReason = 'capture_error';
+              stopped = true;
+              break;
+            }
+            await waitWhilePlaying(frame.durationMs / playbackSpeed);
+          }
+        } catch (fatalError) {
+          error = String(fatalError?.message || fatalError).slice(0, 500);
+          stopReason = 'observer_error';
+          stopped = true;
         }
         playing = false;
         stopped = true;
-        const complete = captured.length === frames.length;
-        status.textContent = complete ? 'Captured ' + captured.length + ' / ' + frames.length : 'Paused · batch incomplete';
-        play.disabled = true;
-        pause.disabled = true;
-        play.textContent = complete ? '✓ Captured' : 'Capture paused';
+        const complete = captured.length === frames.length && !error && !stopReason;
+        setStatus(complete ? 'Captured ' + captured.length + ' / ' + frames.length :
+          'Incomplete · ' + captured.length + ' / ' + frames.length + (stopReason ? ' · ' + stopReason : ''));
+        for (const button of [play, pause, stop]) button.disabled = true;
+        play.textContent = complete ? '✓ Captured' : 'Capture ended';
         return {
-          captured,
-          complete,
-          playbackSpeed,
+          captured, complete, error, failedAtIndex, stopReason,
+          expectedCount: frames.length, playbackSpeed,
           elapsedWallMs: performance.now() - startedAt,
-          timing: 'Each frame is captured before advancing; pause holds the current frame and capture overhead extends the hold rather than dropping a frame.'
+          timing: 'Every captured frame is confirmed before advancing; pauses hold the frame, and capture overhead extends the hold instead of dropping frames.'
         };
-      }, { frames, playbackSpeed, autoPlay: action.auto_play !== false });
+      }, { frames, playbackSpeed, autoPlay: action.auto_play !== false, timeoutMs });
       return {
-        type, captured: observation.captured.length, complete: observation.complete,
+        type, captured: observation.captured.length, expectedCount: observation.expectedCount,
+        complete: observation.complete, error: observation.error,
+        failedAtIndex: observation.failedAtIndex, stopReason: observation.stopReason,
         playbackSpeed: observation.playbackSpeed, elapsedWallMs: observation.elapsedWallMs,
         timing: observation.timing,
         frames: observation.captured.map(frame => ({
-          index: frame.index, durationMs: frame.durationMs,
-          artifact: { stored: false, mimeType: 'image/png', dataUrl: frame.image }
+          index: frame.index, id: frame.id, name: frame.name, durationMs: frame.durationMs,
+          artifact: { stored: false, mimeType: 'image/png', sizeBytes: frame.pngBytes, dataUrl: frame.image }
         }))
       };
     }
