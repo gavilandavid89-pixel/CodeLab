@@ -723,3 +723,8 @@ El host valida índices consecutivos, dimensiones, tamaño RGBA y duración. Cad
 La respuesta incluye cada PNG, índice, duración, indicador `complete`, velocidad y tiempo de pared observado. Si se pausa, `complete` es falso y solo se devuelven los frames efectivamente capturados.
 
 **Alcance visual:** el canvas reproduce el compuesto RGBA que exporta Headless. Permite que el agente vea la secuencia del proyecto y sus transiciones, pero no captura overlays, paneles ni efectos exclusivos del DOM del editor. Es deliberadamente una vista de inspección del arte del proyecto, no una grabación de pantalla ni un reemplazo del reproductor del usuario.
+
+
+### Visión de secuencias
+
+`createVisionSnapshot({ mode: 'animation', animation })` admite hasta 24 PNGs de fotogramas en un lote sin reservar imágenes para la UI o una imagen fija del artwork. Cada entrada conserva índice, duración y nombre; `toProviderImageParts(snapshot)` produce las imágenes ordenadas para el módulo de visión. Es el modo recomendado para revisar los lotes capturados por `animation_observer_playback`.
