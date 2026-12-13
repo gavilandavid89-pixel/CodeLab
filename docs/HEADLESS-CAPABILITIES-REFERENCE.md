@@ -135,7 +135,7 @@ El objeto `HEADLESS_CAPABILITIES` publica el protocolo y los límites siguientes
 | Ancho/alto de lectura de región | 32 px |
 | Píxeles máximos por lectura de región | 1024 |
 | Memoria RGBA raster | 64 MiB |
-| Memoria RGBA de animación para exportación Headless | 256 MiB |
+| Memoria RGBA de animación para exportación Headless | 512 MiB |
 | JSON serializado del proyecto | 96 MiB |
 | Aprobación de propuestas | Obligatoria para mutaciones |
 | Persistencia autenticada | Gestionada por la integración, no por Headless aislado |
@@ -697,7 +697,7 @@ Una operación de dibujo solo puede escribir píxeles sin propietario o del mism
 
 La acción `animation.sequence.export` permite obtener una secuencia completa y ordenada de compuestos RGBA desde el sandbox, con la duración individual de cada frame y la velocidad de reproducción del timeline. El resultado incluye `integrity.ordered`, `integrity.completeRange` y `integrity.noFramesDropped`, además de índices explícitos para verificar el lote.
 
-El rango solicitado es inclusivo. El agente puede exportar lotes consecutivos si el presupuesto de 256 MiB RGBA sin comprimir impide solicitar todo el timeline de una vez. La acción es de solo lectura: no cambia el frame activo, el timeline, el historial ni el estado de propuesta.
+El rango solicitado es inclusivo. El agente puede exportar lotes consecutivos si el presupuesto de 512 MiB RGBA sin comprimir impide solicitar todo el timeline de una vez. La acción es de solo lectura: no cambia el frame activo, el timeline, el historial ni el estado de propuesta.
 
 **Importante:** esta capacidad entrega el compuesto raster del proyecto, no una captura de la interfaz del editor. La captura de la UI real continúa en el host de navegador. Para reproducir sin saltos, el host debe usar `durationMs / playbackSpeed` como duración lógica y aplicar backpressure: no avanzar hasta confirmar la captura del frame actual. Si el host no puede mantener el ritmo, ralentiza la reproducción de inspección en vez de omitir fotogramas.
 
@@ -718,7 +718,7 @@ Ejemplo de acción del host (después de `animation.sequence.export`):
 }
 ```
 
-El host valida índices consecutivos, dimensiones, tamaño RGBA y duración. Cada frame se dibuja en el canvas, espera el pintado, se captura como PNG y solo entonces continúa al siguiente. La duración lógica es `durationMs / playback_speed`; el coste de captura se añade a la espera del frame actual (backpressure), por lo que la inspección puede ralentizarse, pero no omite fotogramas. La acción admite lotes consecutivos de hasta 120 imágenes y 256 MiB RGBA sin comprimir; el agente debe procesar los lotes en orden.
+El host valida índices consecutivos, dimensiones, tamaño RGBA y duración. Cada frame se dibuja en el canvas, espera el pintado, se captura como PNG y solo entonces continúa al siguiente. La duración lógica es `durationMs / playback_speed`; el coste de captura se añade a la espera del frame actual (backpressure), por lo que la inspección puede ralentizarse, pero no omite fotogramas. La acción admite lotes consecutivos de hasta 120 imágenes y 512 MiB RGBA sin comprimir; el agente debe procesar los lotes en orden.
 
 La respuesta incluye cada PNG, índice, duración, indicador `complete`, velocidad y tiempo de pared observado. Si se pausa, `complete` es falso y solo se devuelven los frames efectivamente capturados.
 
@@ -732,6 +732,6 @@ La respuesta incluye cada PNG, índice, duración, indicador `complete`, velocid
 
 ## Visual Observer local: tolerancia a fallos
 
-El host del agente captura lotes de hasta 120 frames ordenados. Antes de abrir Chromium valida continuidad de índices, IDs únicos, dimensiones, duración, Base64 RGBA canónico y el límite de 256 MiB RGBA. La interfaz local ofrece Play, Pause y Stop; un timeout evita esperas indefinidas (5 minutos por defecto, 10 segundos–30 minutos configurable). Cada frame se convierte a PNG antes de avanzar; se limita a 16 MiB por PNG, 192 MiB de PNGs y 256 MiB de URLs de imagen por lote.
+El host del agente captura lotes de hasta 120 frames ordenados. Antes de abrir Chromium valida continuidad de índices, IDs únicos, dimensiones, duración, Base64 RGBA canónico y el límite de 256 MiB RGBA. La interfaz local ofrece Play, Pause y Stop; un timeout evita esperas indefinidas (5 minutos por defecto, 10 segundos–30 minutos configurable). Cada frame se convierte a PNG antes de avanzar; se limita a 64 MiB por PNG, 512 MiB de PNGs y 683 MiB de URLs de imagen por lote.
 
-Un fallo de canvas/PNG/FileReader, Stop o timeout produce un lote incompleto con los frames capturados y un motivo de parada; la ejecución se marca como no aprobada. Si el propio proceso Chromium desaparece, puede no haber respuesta parcial: repetir el lote entero. El evaluador de visión vuelve a comprobar firma PNG, continuidad, IDs y presupuesto total (120 imágenes/256 MiB), con ventanas de proveedor de 24 imágenes/48 MiB. Nunca declarar revisado un rango si faltan índices o complete no es true. No combinar reintentos con duplicados.
+Un fallo de canvas/PNG/FileReader, Stop o timeout produce un lote incompleto con los frames capturados y un motivo de parada; la ejecución se marca como no aprobada. Si el propio proceso Chromium desaparece, puede no haber respuesta parcial: repetir el lote entero. El evaluador de visión vuelve a comprobar firma PNG, continuidad, IDs y presupuesto total (120 imágenes/683 MiB), con ventanas de proveedor de 24 imágenes/128 MiB. Nunca declarar revisado un rango si faltan índices o complete no es true. No combinar reintentos con duplicados.
