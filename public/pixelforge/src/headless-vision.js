@@ -28,7 +28,7 @@ export function createVisionSnapshot({
   viewport = null,
   animation = null,
 } = {}) {
-  if (!MODES.has(mode)) throw new TypeError('Vision mode must be interface, artwork, or combined.');
+  if (!MODES.has(mode)) throw new TypeError('Vision mode must be interface, artwork, combined, or animation.');
   if ((mode === 'interface' || mode === 'combined') && !interfaceImage) throw new TypeError('This vision mode requires an interface screenshot.');
   if ((mode === 'artwork' || mode === 'combined') && !artworkImage) throw new TypeError('This vision mode requires an artwork image.');
   const images = [];
@@ -81,25 +81,3 @@ export function toProviderImageParts(snapshot) {
     image_url: { url: image.dataUrl, detail: 'high' },
   }));
 }
-
-
-### Modo de visión `animation`
-
-`createVisionSnapshot({ mode: 'animation', animation })` admite hasta 24 imágenes de fotogramas sin reservar espacios para una captura de interfaz o una imagen fija de artwork. Es el modo preferido para recibir lotes de `animation_observer_playback`: convierte los PNGs del lote en una secuencia visual ordenada con sus índices y duraciones.
-
-```js
-const snapshot = createVisionSnapshot({
-  mode: 'animation',
-  project: { name: 'Scene' },
-  animation: {
-    fps: sequence.fps,
-    loop: sequence.loop,
-    frames: observedFrames.map(frame => ({
-      index: frame.index,
-      durationMs: frame.durationMs,
-      image: frame.artifact.dataUrl,
-    })),
-  },
-});
-const imageParts = toProviderImageParts(snapshot);
-```
