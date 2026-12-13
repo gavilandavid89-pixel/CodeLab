@@ -115,7 +115,7 @@ Una acción exitosa significa que el cambio se aplicó al sandbox, no que fue ap
 | Dimensión máxima de canvas | 4096 px por eje |
 | Lectura regional | 32×32 px / 1024 píxeles |
 | Memoria raster RGBA | 64 MiB |
-| Memoria de animación RGBA | 64 MiB |
+| Memoria de animación RGBA para exportación Headless | 256 MiB |
 | JSON de proyecto | 96 MiB |
 | Historial de animación | 100 pasos / 16 MiB |
 | Objetos vectoriales | 10.000 |
@@ -528,7 +528,7 @@ Contrato:
 - Formato: `pixelforge-lossless-frame-sequence/v1`.
 - Cada imagen es `rgba-base64`, compuesta con las capas visibles y opacidades del documento sandbox.
 - El rango es inclusivo y se conserva el orden de índices; se puede dividir en lotes mediante `startIndex`/`endIndex`.
-- El presupuesto máximo por solicitud es 64 MiB de píxeles RGBA sin comprimir.
+- El presupuesto máximo por solicitud es 256 MiB de píxeles RGBA sin comprimir.
 - Duración lógica de cada frame: `durationMs / playbackSpeed`.
 - La exportación no usa reloj, DOM, Chromium ni servidor externo. El host del agente convierte/visualiza las imágenes y controla el botón Play/Pause del observador.
 - Para inspección sin pérdidas, el host debe esperar a que cada captura quede confirmada antes de avanzar. Si captura/análisis no alcanza el ritmo lógico, debe mantener el frame actual; nunca descartar frames para intentar conservar tiempo real.
@@ -541,7 +541,7 @@ Contrato:
 La secuencia visual se consume en dos pasos dentro del entorno del agente:
 
 1. El runtime Headless ejecuta `animation.sequence.export` y devuelve compuestos RGBA ordenados.
-2. El host local `native-headless-browser.mjs` ejecuta la acción explícita `animation_observer_playback` con un lote de hasta 24 frames.
+2. El host local `native-headless-browser.mjs` ejecuta la acción explícita `animation_observer_playback` con un lote de hasta 120 frames.
 
 Ejemplo:
 
@@ -571,7 +571,7 @@ if (!batch.complete) throw new Error('La inspección se pausó antes de capturar
 El host crea un panel local con Play/Pause, canvas y progreso. No abre un proveedor externo ni requiere Render. Cada frame se dibuja y captura antes de avanzar; la duración lógica se calcula como `durationMs / playback_speed`. La captura puede extender el tiempo de pared del frame, pero nunca se descarta un fotograma para mantener una tasa artificial. Procesar los lotes en orden y pasar sus PNGs al módulo de visión del agente. Este panel observa el arte compuesto del Headless; no pretende capturar overlays exclusivos de la UI DOM de PixelForge.
 
 
-Después de capturar un lote, convertirlo en un paquete de visión modo `animation` para que el agente reciba los 24 PNGs como una secuencia, no como una única imagen compuesta:
+Después de capturar un lote, convertirlo en un paquete de visión modo `animation` para que el agente reciba hasta 120 PNGs como una secuencia, no como una única imagen compuesta:
 
 ```js
 import { createVisionSnapshot, toProviderImageParts } from './public/pixelforge/src/headless-vision.js';
@@ -599,6 +599,6 @@ const imageParts = toProviderImageParts(snapshot);
 
 ### Robustez y límites del Visual Observer
 
-animation_observer_playback valida índices consecutivos y no negativos, identidad de frame, Base64 RGBA canónico, dimensiones, duración y presupuesto RGBA antes de abrir el panel. El panel incluye Play/Pause/Stop, timeout de observación (5 minutos por defecto; configurable entre 10 segundos y 30 minutos), captura PNG con límites de 8 MiB por frame y 48 MiB de salida acumulada. Un error devuelve el resultado parcial con complete: false, error, stopReason y failedAtIndex cuando estén disponibles. El host marca la ejecución como no aprobada si cualquier lote termina incompleto.
+animation_observer_playback valida índices consecutivos y no negativos, identidad de frame, Base64 RGBA canónico, dimensiones, duración y presupuesto RGBA antes de abrir el panel. El panel incluye Play/Pause/Stop, timeout de observación (5 minutos por defecto; configurable entre 10 segundos y 30 minutos), captura PNG con límites de 16 MiB por frame, 192 MiB de PNG acumulado y 256 MiB de transporte de imágenes. Un error devuelve el resultado parcial con complete: false, error, stopReason y failedAtIndex cuando estén disponibles. El host marca la ejecución como no aprobada si cualquier lote termina incompleto.
 
-El módulo de visión rechaza PNGs sin firma PNG, secuencias con índices discontinuos o IDs repetidos, metadatos de reproducción inválidos y paquetes que superen 24 imágenes o 48 MiB agregados. El agente no debe interpretar capturas parciales como evidencia suficiente ni combinar un reintento con frames duplicados.
+El módulo de visión rechaza PNGs sin firma PNG, secuencias con índices discontinuos o IDs repetidos, metadatos de reproducción inválidos y paquetes que superen 120 imágenes o 256 MiB agregados. Cada llamada al proveedor se limita a ventanas de 24 imágenes y 48 MiB. El agente no debe interpretar capturas parciales como evidencia suficiente ni combinar un reintento con frames duplicados.
