@@ -534,3 +534,38 @@ Contrato:
 - Para inspección sin pérdidas, el host debe esperar a que cada captura quede confirmada antes de avanzar. Si captura/análisis no alcanza el ritmo lógico, debe mantener el frame actual; nunca descartar frames para intentar conservar tiempo real.
 - Esta acción entrega los píxeles del compuesto de PixelForge, no una captura de la interfaz DOM ni de overlays del editor. La observación de la UI real sigue siendo responsabilidad del host de navegador.
 
+
+
+## 8.2 Host del agente: Visual Observer local
+
+La secuencia visual se consume en dos pasos dentro del entorno del agente:
+
+1. El runtime Headless ejecuta `animation.sequence.export` y devuelve compuestos RGBA ordenados.
+2. El host local `native-headless-browser.mjs` ejecuta la acción explícita `animation_observer_playback` con un lote de hasta 24 frames.
+
+Ejemplo:
+
+```js
+const exported = runtime.execute({ name: 'animation.sequence.export', startIndex: 0, endIndex: 23 });
+if (!exported.ok) throw new Error(exported.error.message);
+
+const observed = await executeCodeLabBrowserActions({
+  execution_mode: 'browser',
+  baseUrl: localCodeLabUrl,
+  workspaceToken,
+  workspaceId,
+  actions: [{
+    type: 'animation_observer_playback',
+    frames: exported.result.frames,
+    playback_speed: exported.result.playbackSpeed,
+    start_index: exported.result.startIndex,
+    auto_play: true,
+  }],
+});
+
+const batch = observed.ui_actions[0];
+if (!batch.complete) throw new Error('La inspección se pausó antes de capturar el lote completo.');
+// batch.frames contiene PNGs data:image/png;base64, en orden.
+```
+
+El host crea un panel local con Play/Pause, canvas y progreso. No abre un proveedor externo ni requiere Render. Cada frame se dibuja y captura antes de avanzar; la duración lógica se calcula como `durationMs / playback_speed`. La captura puede extender el tiempo de pared del frame, pero nunca se descarta un fotograma para mantener una tasa artificial. Procesar los lotes en orden y pasar sus PNGs al módulo de visión del agente. Este panel observa el arte compuesto del Headless; no pretende capturar overlays exclusivos de la UI DOM de PixelForge.
