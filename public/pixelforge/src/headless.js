@@ -28,7 +28,7 @@ export const HEADLESS_CAPABILITIES = Object.freeze({
   maxRegionHeight: 32,
   maxRegionPixels: 1024,
   maxRawRasterBytes: 64 * 1024 * 1024,
-  maxRawAnimationBytes: 512 * 1024 * 1024,
+  maxRawAnimationBytes: 256 * 1024 * 1024,
   maxProjectJsonBytes: 96 * 1024 * 1024,
   proposalApprovalRequired: true,
   authenticatedPersistence: true,
@@ -626,7 +626,7 @@ export class HeadlessEditorRuntime {
         const selectedFrames = timeline.frames.slice(startIndex, endIndex + 1);
         const selectedRawBytes = bytesPerFrame * selectedFrames.length;
         if (selectedRawBytes > HEADLESS_CAPABILITIES.maxRawAnimationBytes) {
-          throw new RangeError('Requested animation range exceeds the 512 MiB raw-frame budget.');
+          throw new RangeError('Requested animation range exceeds the 256 MiB raw-frame budget.');
         }
         const frames = selectedFrames.map((frame, offset) => {
           const index = startIndex + offset;
