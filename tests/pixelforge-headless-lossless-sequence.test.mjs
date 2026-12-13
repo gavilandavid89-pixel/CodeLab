@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHeadlessRuntime } from '../public/pixelforge/src/headless.js';
+import { createVisionSnapshot, toProviderImageParts } from '../public/pixelforge/src/headless-vision.js';
 
 test('lossless animation sequence exports every composite frame in order with timeline timing', () => {
   const runtime = createHeadlessRuntime({ width: 12, height: 10, name: 'lossless-sequence' });
@@ -36,4 +37,55 @@ test('lossless animation sequence supports inclusive batches and rejects invalid
   const invalid = runtime.execute({ name: 'animation.sequence.export', startIndex: 2, endIndex: 3 });
   assert.equal(invalid.ok, false);
   assert.equal(invalid.error.code, 'out_of_bounds_or_limit');
+});
+
+
+test('animation vision snapshots preserve frame identity and reject gaps or duplicates', () => {
+  const image = 'data:image/png;base64,AAAA';
+  const snapshot = createVisionSnapshot({
+    mode: 'animation',
+    project: { name: 'vision-test' },
+    animation: {
+      fps: 12,
+      loop: false,
+      frames: [
+        { index: 7, id: 'frame-a', name: 'Start', durationMs: 100, image },
+        { index: 8, id: 'frame-b', name: 'End', durationMs: 200, image },
+      ],
+    },
+  });
+  assert.deepEqual(snapshot.context.animation.frames.map(frame => frame.id), ['frame-a', 'frame-b']);
+  assert.deepEqual(snapshot.context.animation.frames.map(frame => frame.index), [7, 8]);
+  assert.equal(snapshot.context.animation.loop, false);
+  assert.equal(toProviderImageParts(snapshot).length, 2);
+  assert.throws(() => createVisionSnapshot({
+    mode: 'animation',
+    animation: { frames: [
+      { index: 1, durationMs: 100, image },
+      { index: 3, durationMs: 100, image },
+    ] },
+  }), /consecutive/);
+  assert.throws(() => createVisionSnapshot({
+    mode: 'animation',
+    animation: { frames: [
+      { index: 1, id: 'same', durationMs: 100, image },
+      { index: 2, id: 'same', durationMs: 100, image },
+    ] },
+  }), /unique/);
+});
+
+test('animation vision snapshots reject malformed PNG data URLs and invalid playback metadata', () => {
+  const image = 'data:image/png;base64,AAAA';
+  assert.throws(() => createVisionSnapshot({
+    mode: 'animation',
+    animation: { frames: [{ index: 0, durationMs: 100, image: 'data:image/png;base64,====' }] },
+  }), /PNG data URL/);
+  assert.throws(() => createVisionSnapshot({
+    mode: 'animation',
+    animation: { fps: 0, frames: [{ index: 0, durationMs: 100, image }] },
+  }), /FPS/);
+  assert.throws(() => createVisionSnapshot({
+    mode: 'animation',
+    animation: { loop: 'yes', frames: [{ index: 0, durationMs: 100, image }] },
+  }), /boolean/);
 });
