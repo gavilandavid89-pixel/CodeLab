@@ -6,12 +6,8 @@ on:
     paths:
       - "public/pixelforge/src/**"
       - "pixelforge-codelab-package.mjs"
-      - "package.json"
-      - "package-lock.json"
+      - "agent-headless/**"
       - ".github/workflows/agent-headless-package.yml"
-      - "docs/HEADLESS-AGENT-RUNTIME.md"
-      - "docs/ANIMATION-AUTONOMOUS-WORKFLOW.md"
-      - "docs/PIXELFORGE-PROJECT-PACKAGE.md"
   workflow_dispatch:
 
 permissions:
@@ -20,9 +16,9 @@ permissions:
 jobs:
   package-headless:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
-      - name: Checkout latest Headless source
+      - name: Checkout latest Agent Headless source
         uses: actions/checkout@v4
 
       - name: Set up Node.js
@@ -30,36 +26,52 @@ jobs:
         with:
           node-version: "22.17.0"
 
-      - name: Validate Headless source
+      - name: Validate source syntax
         run: |
           set -euo pipefail
-          for file in public/pixelforge/src/*.js; do
-            node --experimental-default-type=module --check "$file"
+          for file in public/pixelforge/src/*.js public/pixelforge/src/*.mjs agent-headless/runner.mjs agent-headless/tests/*.mjs; do
+            [ ! -f "$file" ] || node --experimental-default-type=module --check "$file"
           done
 
-      - name: Package latest agent Headless
+      - name: Assemble self-contained runtime
         run: |
           set -euo pipefail
-          rm -rf "$RUNNER_TEMP/agent-headless"
-          mkdir -p "$RUNNER_TEMP/agent-headless/public/pixelforge/src"
-          cp -R public/pixelforge/src/. "$RUNNER_TEMP/agent-headless/public/pixelforge/src/"
-          cp package.json "$RUNNER_TEMP/agent-headless/"
-          cp pixelforge-codelab-package.mjs "$RUNNER_TEMP/agent-headless/"
-          if [ -f package-lock.json ]; then cp package-lock.json "$RUNNER_TEMP/agent-headless/"; fi
+          OUT="$RUNNER_TEMP/agent-headless"
+          rm -rf "$OUT"
+          mkdir -p "$OUT/public/pixelforge/src" "$OUT/tests"
+          cp -R public/pixelforge/src/. "$OUT/public/pixelforge/src/"
+          cp pixelforge-codelab-package.mjs "$OUT/"
+          cp agent-headless/package.json agent-headless/runner.mjs agent-headless/README.md agent-headless/INSTALL.txt "$OUT/"
+          cp agent-headless/tests/*.mjs "$OUT/tests/"
+
+          npm install --prefix "$OUT" --omit=dev --ignore-scripts --no-audit --no-fund
+          cd "$OUT"
+          npm test
+
           printf '%s\n' \
             "repository=$GITHUB_REPOSITORY" \
             "commit=$GITHUB_SHA" \
             "ref=$GITHUB_REF_NAME" \
             "headless_source=public/pixelforge/src" \
             "native_package_builder=pixelforge-codelab-package.mjs" \
+            "node_version=$(node --version)" \
+            "platform=$(uname -s)-$(uname -m)" \
+            "playwright_core=$(node -p "require('./node_modules/playwright-core/package.json').version")" \
+            "chromium_package=$(node -p "require('./node_modules/@sparticuz/chromium/package.json').version")" \
+            "dependencies_vendored=true" \
+            "network_required_at_runtime=false" \
             "packaged_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            > "$RUNNER_TEMP/agent-headless/MANIFEST.txt"
-          tar -C "$RUNNER_TEMP/agent-headless" -czf "$RUNNER_TEMP/agent-headless-$GITHUB_SHA.tar.gz" .
+            > "$OUT/MANIFEST.txt"
 
-      - name: Publish latest agent Headless artifact
+          tar -C "$RUNNER_TEMP" -czf "$RUNNER_TEMP/agent-headless-$GITHUB_SHA.tar.gz" agent-headless
+          sha256sum "$RUNNER_TEMP/agent-headless-$GITHUB_SHA.tar.gz" > "$RUNNER_TEMP/agent-headless-$GITHUB_SHA.tar.gz.sha256"
+
+      - name: Publish complete autonomous Agent Headless artifact
         uses: actions/upload-artifact@v4
         with:
           name: agent-headless-${{ github.sha }}
-          path: ${{ runner.temp }}/agent-headless-${{ github.sha }}.tar.gz
+          path: |
+            ${{ runner.temp }}/agent-headless-${{ github.sha }}.tar.gz
+            ${{ runner.temp }}/agent-headless-${{ github.sha }}.tar.gz.sha256
           if-no-files-found: error
           retention-days: 14
